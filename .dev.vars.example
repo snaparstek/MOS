@@ -1,0 +1,7 @@
+# Copy to .dev.vars to run locally against real Google Sheets. Never commit .dev.vars.
+MAIN_SHEET_ID=""
+COMMUNITY_SHEET_ID=""
+GOOGLE_CLIENT_EMAIL=""
+GOOGLE_PRIVATE_KEY=""
+SESSION_SECRET=""
+SETUP_TOKEN=""

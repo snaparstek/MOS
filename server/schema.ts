@@ -1,0 +1,62 @@
+// The one definition of every tab in the two Google Sheets.
+// The app is the only writer. Every row has a permanent `id` in column A.
+// Changing a column list here and running `npm run init-sheets` adds the new columns.
+
+export type Row = Record<string, string>;
+
+export const MAIN = 'main';
+export const COMMUNITY = 'community';
+
+export interface Tab {
+  sheet: typeof MAIN | typeof COMMUNITY;
+  columns: string[]; // `id` is always first
+}
+
+const t = (columns: string, sheet: Tab['sheet'] = MAIN): Tab => ({ sheet, columns: ['id', ...columns.split(' ')] });
+
+export const TABS = {
+  // id = setting name: name, logo, color, vision, mission, slogan, pitch
+  Mosad: t('value'),
+  Values: t('text order'),
+  Plans: t('horizon text year_added'),
+  Departments: t('name owner_id color'),
+  People: t('name kind email director active pin_hash pin_fails locked_until invite_hash invite_expires'),
+  // A role is a seat. reports_to is another role, a department, or empty for a department's top seats.
+  Roles: t('name department_id reports_to holder_id temporary'),
+  // An item has no owner column: its owner is whoever holds its role.
+  Items: t('name year copied_from type cadence department_id role_id active live_quarter key_date mission_doc'),
+  Goals: t('item_id year quarter target counts kind priority'),
+  TemplateTasks: t('item_id title usual_owner_id offset_days'),
+  Tasks: t('title item_id owner_id source due_meeting start done times_missed personal day accepted created'),
+  Subtasks: t('task_id title time_frame done'),
+  Recurrences: t('item_id title pattern calendar'),
+  Meetings: t('type date year quarter leader_id step closed'),
+  CheckIns: t('meeting_id item_id owner_id status'),
+  MeetingRatings: t('meeting_id person_id rating'),
+  Debriefs: t('item_id worked change'),
+  Issues: t('raised_by kind text rank stage meeting_id open created'),
+  Dreams: t('text target_year importance size x y links promoted_item'),
+  Procedures: t('title steps attached_kind attached_id'),
+  FitRatings: t('person_id item_id zone competence passion'),
+  Candidates: t('name role_id value_scores'),
+  CandidateRatings: t('candidate_id item_id zone competence passion'),
+  // id = "<year>:<key>", e.g. "5787:q1_start". Dates are civil ISO dates.
+  Calendar: t('year key date'),
+  // The community database lives in its own Sheet. Directors only.
+  Community: t('name contact level level_suggested goal_level goal_touches focus_weeks notes', COMMUNITY),
+  Touches: t('member_id date kind item_id logged_by synced', COMMUNITY),
+} as const satisfies Record<string, Tab>;
+
+export type TabName = keyof typeof TABS;
+
+export const ITEM_TYPES = ['Project', 'Infrastructure', 'Product', 'Campaign', 'System'] as const;
+export const CADENCES = ['Daily', 'Weekly', 'Monthly', 'Annual', 'One-time'] as const;
+export const PERSON_KINDS = ['staff', 'volunteer', 'lay leader', 'donor'] as const;
+
+/** Columns that never leave the server. */
+export const SECRET_COLUMNS: Partial<Record<TabName, string[]>> = {
+  People: ['pin_hash', 'pin_fails', 'locked_until', 'invite_hash', 'invite_expires'],
+};
+
+export const yes = (v: string | undefined) => v === 'yes';
+export const yn = (b: boolean) => (b ? 'yes' : 'no');

@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import { handle, keyDateIn, type Env } from '../server/api';
+import { MemoryStore } from '../server/store';
+import { fromHebrew, planningQuarter, quarterOn, quartersOf, toHebrew } from '../server/calendar';
+
+const env: Env = { MAIN_SHEET_ID: '', COMMUNITY_SHEET_ID: '', GOOGLE_CLIENT_EMAIL: '', GOOGLE_PRIVATE_KEY: '', SESSION_SECRET: 'test-secret', SETUP_TOKEN: 'setup-123' };
+const NOW = new Date('2026-12-28T15:00:00Z');
+
+/** A tiny browser: keeps cookies between calls. */
+function client(store: MemoryStore, now = NOW) {
+  const jar = new Map<string, string>();
+  return async (method: string, path: string, body?: unknown, opts: { header?: boolean; at?: Date } = {}) => {
+    const headers: Record<string, string> = { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') };
+    if (method !== 'GET' && opts.header !== false) headers['x-mos'] = '1';
+    const res = await handle(new Request(`https://mos.test/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }), env, store, opts.at || now);
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(';');
+      const i = pair.indexOf('=');
+      if (pair.slice(i + 1)) jar.set(pair.slice(0, i), pair.slice(i + 1)); else jar.delete(pair.slice(0, i));
+    }
+    return { status: res.status, body: (await res.json()) as any };
+  };
+}
+
+async function setUp() {
+  const store = new MemoryStore();
+  const director = client(store);
+  const r = await director('POST', '/bootstrap', { token: 'setup-123', mosadName: 'Chabad of the Beaches', name: 'Mendel', pin: '4821', color: '#2447C9' });
+  expect(r.status).toBe(200);
+  return { store, director };
+}
+
+describe('calendar', () => {
+  it('converts Hebrew dates', () => {
+    expect(fromHebrew(5787, 'Adar', 14)).toBe('2027-03-23'); // Purim in a leap year is in Adar II
+    expect(toHebrew('2027-01-18')).toEqual({ year: 5787, month: 'Shevat', day: 10 });
+  });
+  it('lays out the four quarters after the big events', () => {
+    const q = quartersOf(5787);
+    expect(q.map((x) => x.start)).toEqual([fromHebrew(5786, 'Tamuz', 4), '2026-10-05', '2027-01-19', '2027-04-30']);
+    expect(q[1].end).toBe('2027-01-18'); // Yud Shevat closes Quarter 2
+    expect(q[3].end).toBe(fromHebrew(5787, 'Tamuz', 3)); // Gimmel Tammuz closes the year
+    for (let i = 0; i < 3; i++) expect(new Date(q[i + 1].start).getTime() - new Date(q[i].end).getTime()).toBe(86400000);
+  });
+  it('finds the quarter of a date', () => {
+    expect(quarterOn('2026-12-28')).toMatchObject({ year: 5787, quarter: 2 });
+    expect(quarterOn('2026-08-01')).toMatchObject({ year: 5787, quarter: 1 });
+    expect(quarterOn('2027-07-08')).toMatchObject({ year: 5787, quarter: 4 });
+    expect(quarterOn('2027-07-09')).toMatchObject({ year: 5788, quarter: 1 });
+  });
+  it('plans an annual item the quarter before', () => {
+    expect([1, 2, 3, 4].map(planningQuarter)).toEqual([4, 1, 2, 3]);
+  });
+  it('places Hebrew key dates in the mosad year', () => {
+    expect(keyDateIn(5787, 'H:14 Adar')).toBe('2027-03-23');
+    expect(keyDateIn(5787, 'H:1 Tishri')).toBe('2026-09-12');
+    expect(keyDateIn(5787, 'H:15 Tamuz')).toBe(fromHebrew(5786, 'Tamuz', 15)); // summer opens the year
+    expect(keyDateIn(5787, 'H:3 Tamuz')).toBe(fromHebrew(5787, 'Tamuz', 3)); // Gimmel Tammuz closes it
+    expect(keyDateIn(5787, 'nonsense')).toBeNull();
+  });
+});
+
+describe('setup and sign-in', () => {
+  it('sets the mosad up once, with the starter set', async () => {
+    const { store, director } = await setUp();
+    const snap = (await director('GET', '/snapshot')).body;
+    expect(snap.director).toBe(true);
+    expect(snap.mosad.name).toBe('Chabad of the Beaches');
+    expect(snap.calendar).toMatchObject({ year: 5787, quarter: 2 });
+    expect(snap.departments).toHaveLength(5);
+    const purim = snap.items.find((i: any) => i.name === 'Purim party');
+    expect(purim).toMatchObject({ live_quarter: '3', key_date_civil: '2027-03-23', owner_id: snap.me.id });
+    expect(snap.people[0].pin_hash).toBeUndefined(); // secrets never leave the server
+    const again = await client(store)('POST', '/bootstrap', { token: 'setup-123', mosadName: 'X', name: 'Y', pin: '1111' });
+    expect(again.status).toBe(409);
+  });
+  it('refuses a wrong setup link', async () => {
+    const r = await client(new MemoryStore())('POST', '/bootstrap', { token: 'nope', mosadName: 'X', name: 'Y', pin: '1111' });
+    expect(r.status).toBe(403);
+  });
+  it('invites a person by a link that works once', async () => {
+    const { store, director } = await setUp();
+    const made = (await director('POST', '/people', { name: 'Rivky', kind: 'staff' })).body;
+    const token = made.link.split('/join/')[1];
+    const rivky = client(store);
+    expect((await rivky('GET', '/snapshot')).status).toBe(401);
+    expect((await rivky('POST', '/join', { token, pin: '12' })).status).toBe(400);
+    expect((await rivky('POST', '/join', { token, pin: '7733' })).status).toBe(200);
+    expect((await rivky('GET', '/snapshot')).body.me.name).toBe('Rivky');
+    expect((await client(store)('POST', '/join', { token, pin: '7733' })).status).toBe(403); // used
+  });
+  it('expires an unused link', async () => {
+    const { store, director } = await setUp();
+    const token = (await director('POST', '/people', { name: 'Yossi' })).body.link.split('/join/')[1];
+    const late = new Date(NOW.getTime() + 8 * 86400000);
+    expect((await client(store)('POST', '/join', { token, pin: '5555' }, { at: late })).status).toBe(403);
+  });
+  it('asks a remembered phone for the PIN, and locks after five wrong tries', async () => {
+    const { director } = await setUp();
+    await director('POST', '/logout', {});
+    expect((await director('GET', '/snapshot')).status).toBe(401);
+    expect((await director('GET', '/status')).body.rememberedName).toBe('Mendel');
+    for (let i = 0; i < 4; i++) expect((await director('POST', '/login', { pin: '0000' })).status).toBe(401);
+    expect((await director('POST', '/login', { pin: '0000' })).status).toBe(429);
+    expect((await director('POST', '/login', { pin: '4821' })).status).toBe(429); // still locked
+    const later = new Date(NOW.getTime() + 16 * 60000);
+    expect((await director('POST', '/login', { pin: '4821' }, { at: later })).status).toBe(200);
+  });
+  it('forgets a phone on request', async () => {
+    const { director } = await setUp();
+    await director('POST', '/logout', { forget: true });
+    expect((await director('POST', '/login', { pin: '4821' })).status).toBe(403);
+  });
+  it('rejects a change that does not come from the app page', async () => {
+    const { director } = await setUp();
+    expect((await director('PUT', '/mosad', { name: 'Hacked' }, { header: false })).status).toBe(403);
+  });
+});
+
+describe('registry rules', () => {
+  it('lets only directors change the registry', async () => {
+    const { store, director } = await setUp();
+    const token = (await director('POST', '/people', { name: 'Rivky' })).body.link.split('/join/')[1];
+    const rivky = client(store);
+    await rivky('POST', '/join', { token, pin: '7733' });
+    const snap = (await rivky('GET', '/snapshot')).body;
+    expect((await rivky('POST', '/rows/Items', { name: 'X', type: 'Project', cadence: 'Annual', role_id: snap.roles[0].id })).status).toBe(403);
+    expect((await rivky('PUT', '/mosad', { name: 'X' })).status).toBe(403);
+    expect((await rivky('POST', '/people', { name: 'Z' })).status).toBe(403);
+  });
+  it('gives an item the owner and department of its role', async () => {
+    const { director } = await setUp();
+    let snap = (await director('GET', '/snapshot')).body;
+    const role = snap.roles.find((r: any) => r.name === 'Youth events');
+    const rivky = (await director('POST', '/people', { name: 'Rivky' })).body.person;
+    const made = await director('POST', '/rows/Items', { name: 'Teen Shabbaton', type: 'Project', cadence: 'Annual', role_id: role.id, key_date: 'H:20 Shevat' });
+    expect(made.status).toBe(200);
+    expect(made.body.row).toMatchObject({ department_id: role.department_id, live_quarter: '3', active: 'yes', year: '5787' });
+    // Handing the role to Rivky hands her every item the role carries.
+    await director('PATCH', `/rows/Roles/${role.id}`, { holder_id: rivky.id });
+    snap = (await director('GET', '/snapshot')).body;
+    const hers = snap.items.filter((i: any) => i.owner_id === rivky.id).map((i: any) => i.name).sort();
+    expect(hers).toEqual(['Lag BaOmer parade', 'Purim party', 'Teen Shabbaton']);
+  });
+  it('moves a whole role or splits it when one item changes owner', async () => {
+    const { director } = await setUp();
+    let snap = (await director('GET', '/snapshot')).body;
+    const rivky = (await director('POST', '/people', { name: 'Rivky' })).body.person;
+    const purim = snap.items.find((i: any) => i.name === 'Purim party');
+    await director('POST', `/items/${purim.id}/owner`, { person_id: rivky.id, mode: 'split', new_role_name: 'Purim lead' });
+    snap = (await director('GET', '/snapshot')).body;
+    const owner = (name: string) => snap.items.find((i: any) => i.name === name).owner_id;
+    expect(owner('Purim party')).toBe(rivky.id);
+    expect(owner('Lag BaOmer parade')).toBe(snap.me.id); // stayed with the old role
+    expect(snap.roles.some((r: any) => r.name === 'Purim lead' && r.holder_id === rivky.id)).toBe(true);
+    const lag = snap.items.find((i: any) => i.name === 'Lag BaOmer parade');
+    await director('POST', `/items/${lag.id}/owner`, { person_id: rivky.id, mode: 'role' });
+    snap = (await director('GET', '/snapshot')).body;
+    expect(snap.items.find((i: any) => i.name === 'Lag BaOmer parade').owner_id).toBe(rivky.id);
+  });
+  it('validates items, goals and the chart', async () => {
+    const { director } = await setUp();
+    const snap = (await director('GET', '/snapshot')).body;
+    const role = snap.roles[0];
+    expect((await director('POST', '/rows/Items', { name: 'No role', type: 'Project', cadence: 'Annual' })).status).toBe(400);
+    expect((await director('POST', '/rows/Items', { name: 'Bad type', type: 'Party', cadence: 'Annual', role_id: role.id })).status).toBe(400);
+    const weekly = snap.items.find((i: any) => i.cadence === 'Weekly');
+    const annual = snap.items.find((i: any) => i.cadence === 'Annual');
+    expect((await director('POST', '/rows/Goals', { item_id: weekly.id, year: '5787', quarter: '2', target: '10', counts: 'guests' })).status).toBe(400);
+    expect((await director('POST', '/rows/Goals', { item_id: annual.id, year: '5787', quarter: '2', target: 'lots', counts: 'guests' })).status).toBe(400);
+    expect((await director('POST', '/rows/Goals', { item_id: annual.id, year: '5787', quarter: '2', target: '60', counts: 'guests' })).status).toBe(200);
+    // A seat cannot report to a seat beneath it.
+    const [a, b] = snap.roles;
+    expect((await director('PATCH', `/rows/Roles/${b.id}`, { reports_to: a.id })).status).toBe(200);
+    expect((await director('PATCH', `/rows/Roles/${a.id}`, { reports_to: b.id })).status).toBe(400);
+    expect((await director('DELETE', `/rows/Roles/${a.id}`)).status).toBe(400); // still carries items and a seat
+  });
+  it('lets a holder, but nobody else, mark a role temporary', async () => {
+    const { store, director } = await setUp();
+    const snap = (await director('GET', '/snapshot')).body;
+    const [mine, theirs] = snap.roles;
+    const made = (await director('POST', '/people', { name: 'Rivky' })).body;
+    const rivky = client(store);
+    await rivky('POST', '/join', { token: made.link.split('/join/')[1], pin: '7733' });
+    await director('PATCH', `/rows/Roles/${theirs.id}`, { holder_id: made.person.id });
+    expect((await rivky('POST', `/roles/${mine.id}/temporary`, { temporary: true })).status).toBe(403);
+    expect((await rivky('POST', `/roles/${theirs.id}/temporary`, { temporary: true })).status).toBe(200);
+    expect((await rivky('GET', '/snapshot')).body.roles.find((r: any) => r.id === theirs.id).temporary).toBe('yes');
+  });
+  it('keeps at least one director', async () => {
+    const { director } = await setUp();
+    const me = (await director('GET', '/snapshot')).body.me;
+    expect((await director('PATCH', `/people/${me.id}`, { director: false })).status).toBe(400);
+  });
+  it('stores settings and refuses a bad logo', async () => {
+    const { director } = await setUp();
+    expect((await director('PUT', '/mosad', { color: '#0B7285', slogan: 'A home for every Jew' })).status).toBe(200);
+    expect((await director('PUT', '/mosad', { logo: 'javascript:alert(1)' })).status).toBe(400);
+    expect((await director('GET', '/snapshot')).body.mosad).toMatchObject({ color: '#0B7285', slogan: 'A home for every Jew' });
+  });
+});

@@ -1,0 +1,142 @@
+// Google Sheets as the database. Runs on Cloudflare (Web Crypto, fetch); no Google library needed.
+// Only this server writes to the Sheets. It signs in as a Google service account
+// that has been given Editor access to the two Sheets.
+
+import { COMMUNITY, MAIN, TABS, type Row, type TabName } from './schema';
+import { clean, newId, type Store } from './store';
+import type { Env } from './api';
+
+const API = 'https://sheets.googleapis.com/v4/spreadsheets';
+
+const b64url = (data: ArrayBuffer | string) => {
+  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+
+let cachedToken: { token: string; exp: number; email: string } | null = null;
+
+/** Exchange the service account's key for a short-lived Google access token. */
+export async function accessToken(env: Env): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  if (cachedToken && cachedToken.email === env.GOOGLE_CLIENT_EMAIL && cachedToken.exp > now + 60) return cachedToken.token;
+  const pem = env.GOOGLE_PRIVATE_KEY.replace(/\\n/g, '\n');
+  const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const head = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claim = b64url(JSON.stringify({
+    iss: env.GOOGLE_CLIENT_EMAIL, scope: 'https://www.googleapis.com/auth/spreadsheets',
+    aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600,
+  }));
+  const sig = b64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(`${head}.${claim}`)));
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${head}.${claim}.${sig}`,
+  });
+  if (!res.ok) throw new Error(`Google sign-in failed: ${res.status} ${await res.text()}`);
+  const json = (await res.json()) as { access_token: string; expires_in: number };
+  cachedToken = { token: json.access_token, exp: now + json.expires_in, email: env.GOOGLE_CLIENT_EMAIL };
+  return json.access_token;
+}
+
+const colLetter = (n: number) => {
+  let s = '';
+  for (let i = n; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
+  return s;
+};
+
+export class SheetsStore implements Store {
+  // Rows read during this request, with the Sheet row number each sits on.
+  private cache = new Map<TabName, Array<{ row: Row; n: number }>>();
+
+  constructor(private env: Env) {}
+
+  private sheetId(tab: TabName) {
+    const id = TABS[tab].sheet === COMMUNITY ? this.env.COMMUNITY_SHEET_ID : this.env.MAIN_SHEET_ID;
+    if (!id) throw new Error(`No Sheet is set for the ${TABS[tab].sheet === MAIN ? 'main' : 'community'} data.`);
+    return id;
+  }
+
+  private async call(tab: TabName, path: string, init: RequestInit = {}) {
+    const res = await fetch(`${API}/${this.sheetId(tab)}${path}`, {
+      ...init, headers: { authorization: `Bearer ${await accessToken(this.env)}`, 'content-type': 'application/json' },
+    });
+    if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
+    return res.json() as Promise<any>;
+  }
+
+  private async load(tab: TabName) {
+    if (this.cache.has(tab)) return this.cache.get(tab)!;
+    const cols = TABS[tab].columns;
+    const json = await this.call(tab, `/values/${encodeURIComponent(`${tab}!A2:${colLetter(cols.length)}`)}?valueRenderOption=UNFORMATTED_VALUE`);
+    const rows: Array<{ row: Row; n: number }> = [];
+    ((json.values as unknown[][]) || []).forEach((v, i) => {
+      if (!v || v[0] === undefined || v[0] === '') return; // a blank line left by a delete
+      const row: Row = {};
+      cols.forEach((c, j) => (row[c] = v[j] === undefined || v[j] === null ? '' : String(v[j])));
+      rows.push({ row, n: i + 2 });
+    });
+    this.cache.set(tab, rows);
+    return rows;
+  }
+
+  async list(tab: TabName) {
+    return (await this.load(tab)).map((x) => ({ ...x.row }));
+  }
+
+  async insert(tab: TabName, row: Row) {
+    const r = clean(tab, { ...row, id: row.id || newId() });
+    const cols = TABS[tab].columns;
+    // RAW keeps "0123" and "=text" exactly as typed; nothing is run as a formula.
+    const json = await this.call(tab, `/values/${encodeURIComponent(`${tab}!A1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+      method: 'POST', body: JSON.stringify({ values: [cols.map((c) => r[c])] }),
+    });
+    const m = /!A(\d+)/.exec(json.updates?.updatedRange || '');
+    if (this.cache.has(tab) && m) this.cache.get(tab)!.push({ row: r, n: Number(m[1]) });
+    else this.cache.delete(tab);
+    return { ...r };
+  }
+
+  async update(tab: TabName, id: string, patch: Row) {
+    const hit = (await this.load(tab)).find((x) => x.row.id === id);
+    if (!hit) throw new Error(`${tab}: no row ${id}`);
+    const r = clean(tab, { ...hit.row, ...patch, id });
+    const cols = TABS[tab].columns;
+    await this.call(tab, `/values/${encodeURIComponent(`${tab}!A${hit.n}:${colLetter(cols.length)}${hit.n}`)}?valueInputOption=RAW`, {
+      method: 'PUT', body: JSON.stringify({ values: [cols.map((c) => r[c])] }),
+    });
+    hit.row = r;
+    return { ...r };
+  }
+
+  /** Blank the row. Row numbers of other rows stay put, so two people writing at once cannot hit the wrong row. */
+  async remove(tab: TabName, id: string) {
+    const rows = await this.load(tab);
+    const hit = rows.find((x) => x.row.id === id);
+    if (!hit) return;
+    const cols = TABS[tab].columns;
+    await this.call(tab, `/values/${encodeURIComponent(`${tab}!A${hit.n}:${colLetter(cols.length)}${hit.n}`)}:clear`, { method: 'POST', body: '{}' });
+    rows.splice(rows.indexOf(hit), 1);
+  }
+
+  /** Create any missing tabs and write the header row of every tab. Safe to run again. */
+  async init() {
+    for (const sheet of [MAIN, COMMUNITY] as const) {
+      const tabs = (Object.keys(TABS) as TabName[]).filter((t) => TABS[t].sheet === sheet);
+      const meta = await this.call(tabs[0], '?fields=sheets.properties.title');
+      const have = new Set<string>((meta.sheets || []).map((s: any) => s.properties.title));
+      const missing = tabs.filter((t) => !have.has(t));
+      if (missing.length) {
+        await this.call(tabs[0], ':batchUpdate', {
+          method: 'POST',
+          body: JSON.stringify({ requests: missing.map((title) => ({ addSheet: { properties: { title, gridProperties: { frozenRowCount: 1 } } } })) }),
+        });
+      }
+      await this.call(tabs[0], '/values:batchUpdate', {
+        method: 'POST',
+        body: JSON.stringify({ valueInputOption: 'RAW', data: tabs.map((t) => ({ range: `${t}!A1`, values: [TABS[t].columns] })) }),
+      });
+    }
+  }
+}

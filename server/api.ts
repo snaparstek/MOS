@@ -1,0 +1,343 @@
+// The whole server API, free of any hosting framework: handle(request, env, store) -> Response.
+// Cloudflare calls it from functions/api/[[path]].ts; tests and local development call it directly.
+
+import { CADENCES, ITEM_TYPES, PERSON_KINDS, SECRET_COLUMNS, TABS, yes, yn, type Row, type TabName } from './schema';
+import { find, type Store } from './store';
+import * as auth from './auth';
+import { fromHebrew, hebrewYear, iso, quarterOn, quartersOf } from './calendar';
+import { seedStarterSet } from './seed';
+
+export interface Env {
+  MAIN_SHEET_ID: string;
+  COMMUNITY_SHEET_ID: string;
+  GOOGLE_CLIENT_EMAIL: string;
+  GOOGLE_PRIVATE_KEY: string;
+  SESSION_SECRET: string; // signs the sign-in cookies
+  SETUP_TOKEN: string; // lets the first director set the mosad up, once
+}
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+const bad = (message: string, status = 400) => new HttpError(status, message);
+
+const json = (body: unknown, status = 200, cookies: string[] = []) => {
+  const headers = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  for (const c of cookies) headers.append('set-cookie', c);
+  return new Response(JSON.stringify(body), { status, headers });
+};
+
+const publicRow = (tab: TabName, row: Row) => {
+  const out = { ...row };
+  for (const c of SECRET_COLUMNS[tab] || []) delete out[c];
+  return out;
+};
+
+/** Tabs the directors edit through the generic row routes, and the columns they may set. */
+const DIRECTOR_TABS: Partial<Record<TabName, string[]>> = {
+  Departments: ['name', 'owner_id', 'color'],
+  Roles: ['name', 'department_id', 'reports_to', 'holder_id', 'temporary'],
+  Items: ['name', 'type', 'cadence', 'department_id', 'role_id', 'active', 'live_quarter', 'key_date', 'mission_doc'],
+  Goals: ['item_id', 'year', 'quarter', 'target', 'counts', 'kind', 'priority'],
+  Values: ['text', 'order'],
+  Plans: ['horizon', 'text', 'year_added'],
+};
+const MOSAD_KEYS = ['name', 'logo', 'color', 'vision', 'mission', 'slogan', 'pitch'];
+
+/** A key date is a civil date (2027-03-23) or a Hebrew date that returns every year ("H:14 Adar"). */
+export function keyDateIn(year: number, keyDate: string): string | null {
+  if (!keyDate) return null;
+  const m = /^H:(\d{1,2}) (.+)$/.exec(keyDate);
+  if (!m) return /^\d{4}-\d{2}-\d{2}$/.test(keyDate) ? keyDate : null;
+  try {
+    // Tammuz, Av and Elul after 3 Tammuz fall in the first quarter of the next mosad year.
+    const late = ['Av', 'Elul'].includes(m[2]) || (m[2] === 'Tamuz' && Number(m[1]) >= 4);
+    return fromHebrew(late ? year - 1 : year, m[2], Number(m[1]));
+  } catch {
+    return null;
+  }
+}
+
+async function calendarFor(store: Store, year: number) {
+  const out: Record<string, string> = {};
+  for (const r of await store.list('Calendar')) if (r.year === String(year)) out[r.key] = r.date;
+  return out;
+}
+
+export async function handle(req: Request, env: Env, store: Store, now = new Date()): Promise<Response> {
+  try {
+    return await route(req, env, store, now);
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    console.error(e);
+    if (e instanceof Error && e.message.startsWith('Google')) {
+      // Details go to the server log only; the page gets a hint that is safe to show anyone.
+      return json({ error: 'The app could not open its Google Sheets. Check the two Sheet IDs, the service account settings, and that both Sheets are shared with the service account as Editor.' }, 500);
+    }
+    return json({ error: 'Something went wrong on the server.' }, 500);
+  }
+}
+
+async function route(req: Request, env: Env, store: Store, now: Date): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/api/, '').replace(/\/+$/, '') || '/';
+  const seg = path.split('/').filter(Boolean);
+  const method = req.method;
+  const secure = url.protocol === 'https:';
+  if (!env.SESSION_SECRET) throw bad('The server is missing its SESSION_SECRET setting.', 500);
+
+  // Every change must come from our own page: browsers will not add this header to a cross-site form.
+  if (method !== 'GET' && req.headers.get('x-mos') !== '1') throw bad('Bad request.', 403);
+  const body: Record<string, any> = method === 'GET' ? {} : await req.json().catch(() => ({}));
+
+  const cookies = auth.readCookies(req);
+  let people: Row[];
+  try {
+    people = await store.list('People');
+  } catch (e) {
+    // A brand-new Sheet has no tabs yet: create them, then carry on.
+    if (!store.init) throw e;
+    await store.init();
+    people = await store.list('People');
+  }
+  const sessionId = await auth.verify(env.SESSION_SECRET, 's', cookies.mos_s, now.getTime());
+  const deviceId = await auth.verify(env.SESSION_SECRET, 'd', cookies.mos_d, now.getTime());
+  const me = people.find((p) => p.id === sessionId && yes(p.active)) || null;
+  const remembered = people.find((p) => p.id === deviceId && yes(p.active)) || null;
+  const signIn = async (id: string) => [
+    auth.cookie('mos_s', await auth.sign(env.SESSION_SECRET, 's', id, auth.SESSION_DAYS, now.getTime()), auth.SESSION_DAYS, secure),
+    auth.cookie('mos_d', await auth.sign(env.SESSION_SECRET, 'd', id, auth.DEVICE_DAYS, now.getTime()), auth.DEVICE_DAYS, secure),
+  ];
+  const mosadRows = await store.list('Mosad');
+  const mosad = Object.fromEntries(MOSAD_KEYS.map((k) => [k, mosadRows.find((r) => r.id === k)?.value || '']));
+  const setMosad = async (patch: Record<string, unknown>) => {
+    for (const k of MOSAD_KEYS) {
+      if (typeof patch[k] !== 'string') continue;
+      if (k === 'logo' && patch[k] && (!/^data:image\/(png|jpeg|webp);base64,/.test(patch[k] as string) || (patch[k] as string).length > 45000)) throw bad('The logo must be a small PNG, JPEG or WebP picture.');
+      if (k === 'color' && patch[k] && !/^#[0-9a-fA-F]{6}$/.test(patch[k] as string)) throw bad('The colour must be a code like #2447C9.');
+      if (mosadRows.some((r) => r.id === k)) await store.update('Mosad', k, { value: patch[k] as string });
+      else await store.insert('Mosad', { id: k, value: patch[k] as string });
+    }
+  };
+
+  // ---- Before sign-in ----
+  if (method === 'GET' && path === '/status') {
+    return json({
+      needsSetup: people.length === 0, signedIn: !!me, rememberedName: remembered?.name || null,
+      mosad: { name: mosad.name, logo: mosad.logo, color: mosad.color },
+    });
+  }
+
+  if (method === 'POST' && path === '/bootstrap') {
+    if (people.length) throw bad('This mosad is already set up.', 409);
+    if (!env.SETUP_TOKEN || body.token !== env.SETUP_TOKEN) throw bad('That setup link is not valid.', 403);
+    if (!body.name?.trim() || !body.mosadName?.trim()) throw bad('Your name and the name of the mosad are both needed.');
+    if (!auth.validPin(body.pin)) throw bad('Choose a PIN of 4 to 8 digits.');
+    await setMosad({ name: body.mosadName.trim(), color: body.color || '#2447C9', logo: body.logo || '' });
+    const director = await store.insert('People', {
+      name: body.name.trim(), kind: 'staff', email: String(body.email || ''), director: 'yes', active: 'yes', pin_hash: await auth.hashPin(body.pin), pin_fails: '0',
+    });
+    if (body.starterSet !== false) await seedStarterSet(store, director.id, quarterOn(iso(now)).year);
+    return json({ ok: true }, 200, await signIn(director.id));
+  }
+
+  if (method === 'POST' && path === '/join') {
+    if (!auth.validPin(body.pin)) throw bad('Choose a PIN of 4 to 8 digits.');
+    const hash = await auth.sha256(String(body.token || ''));
+    const person = people.find((p) => p.invite_hash && p.invite_hash === hash && yes(p.active));
+    if (!person || Number(person.invite_expires) < now.getTime()) throw bad('This link has expired or was already used. Ask a director for a new one.', 403);
+    await store.update('People', person.id, { pin_hash: await auth.hashPin(body.pin), pin_fails: '0', locked_until: '', invite_hash: '', invite_expires: '' });
+    return json({ ok: true }, 200, await signIn(person.id));
+  }
+
+  if (method === 'POST' && path === '/login') {
+    if (!remembered) throw bad('This phone is not remembered. Ask a director for a new sign-in link.', 403);
+    if (Number(remembered.locked_until) > now.getTime()) throw bad(`Too many wrong PINs. Try again in ${auth.LOCK_MINUTES} minutes.`, 429);
+    if (!remembered.pin_hash || !(await auth.checkPin(String(body.pin || ''), remembered.pin_hash))) {
+      const fails = Number(remembered.pin_fails || 0) + 1;
+      const locked = fails >= auth.MAX_PIN_FAILS;
+      await store.update('People', remembered.id, { pin_fails: locked ? '0' : String(fails), locked_until: locked ? String(now.getTime() + auth.LOCK_MINUTES * 60000) : '' });
+      throw locked ? bad(`Too many wrong PINs. Try again in ${auth.LOCK_MINUTES} minutes.`, 429) : bad('That PIN is not right.', 401);
+    }
+    if (remembered.pin_fails !== '0') await store.update('People', remembered.id, { pin_fails: '0', locked_until: '' });
+    return json({ ok: true }, 200, await signIn(remembered.id));
+  }
+
+  if (method === 'POST' && path === '/logout') {
+    return json({ ok: true }, 200, [auth.cookie('mos_s', '', 0, secure), ...(body.forget ? [auth.cookie('mos_d', '', 0, secure)] : [])]);
+  }
+
+  // ---- Signed in ----
+  if (!me) throw bad('Please sign in.', 401);
+  const director = yes(me.director);
+  const needDirector = () => { if (!director) throw bad('Only a director can change this.', 403); };
+
+  if (method === 'GET' && path === '/snapshot') {
+    const today = iso(now);
+    const q = quarterOn(today, () => ({}));
+    const overrides = await calendarFor(store, q.year);
+    const current = quarterOn(today, (y) => (y === q.year ? overrides : {}));
+    const roles = await store.list('Roles');
+    const holder = new Map(roles.map((r) => [r.id, r.holder_id]));
+    return json({
+      me: publicRow('People', me), director, mosad, today,
+      calendar: { year: current.year, quarter: current.quarter, quarters: quartersOf(current.year, overrides) },
+      values: await store.list('Values'), plans: await store.list('Plans'),
+      departments: await store.list('Departments'),
+      people: people.filter((p) => yes(p.active)).map((p) => ({ ...publicRow('People', p), has_pin: yn(!!p.pin_hash), invited: yn(!!p.invite_hash && Number(p.invite_expires) > now.getTime()) })),
+      roles,
+      // The owner of an item is whoever holds its role.
+      items: (await store.list('Items')).map((i) => ({ ...i, owner_id: holder.get(i.role_id) || '', key_date_civil: keyDateIn(Number(i.year) || current.year, i.key_date) || '' })),
+      goals: await store.list('Goals'),
+    });
+  }
+
+  if (method === 'PUT' && path === '/mosad') {
+    needDirector();
+    await setMosad(body);
+    return json({ ok: true });
+  }
+
+  // People: created by a director, who gets a one-time sign-in link to pass on.
+  const invite = async (id: string) => {
+    const token = auth.randomToken();
+    await store.update('People', id, { invite_hash: await auth.sha256(token), invite_expires: String(now.getTime() + auth.INVITE_DAYS * 86400000) });
+    return `${url.origin}/#/join/${token}`;
+  };
+  const personFields = (b: Record<string, any>) => {
+    const out: Row = {};
+    if (typeof b.name === 'string') { if (!b.name.trim()) throw bad('A person needs a name.'); out.name = b.name.trim(); }
+    if (typeof b.kind === 'string') { if (!PERSON_KINDS.includes(b.kind as any)) throw bad('Unknown kind of person.'); out.kind = b.kind; }
+    if (typeof b.email === 'string') out.email = b.email.trim();
+    if (typeof b.director === 'boolean') out.director = yn(b.director);
+    if (typeof b.active === 'boolean') out.active = yn(b.active);
+    return out;
+  };
+  if (seg[0] === 'people') {
+    needDirector();
+    if (method === 'POST' && seg.length === 1) {
+      const f = personFields(body);
+      if (!f.name) throw bad('A person needs a name.');
+      const p = await store.insert('People', { kind: 'staff', director: 'no', ...f, active: 'yes', pin_fails: '0' });
+      return json({ person: publicRow('People', p), link: await invite(p.id) });
+    }
+    const p = people.find((x) => x.id === seg[1]);
+    if (!p) throw bad('No such person.', 404);
+    if (method === 'POST' && seg[2] === 'invite') return json({ link: await invite(p.id) });
+    if (method === 'PATCH' && seg.length === 2) {
+      const f = personFields(body);
+      const directorsLeft = people.filter((x) => yes(x.director) && yes(x.active) && x.id !== p.id).length;
+      if ((f.director === 'no' || f.active === 'no') && yes(p.director) && directorsLeft === 0) throw bad('A mosad needs at least one director.');
+      return json({ person: publicRow('People', await store.update('People', p.id, f)) });
+    }
+  }
+
+  // The holder of a role, or a director, flags it as one they are looking to hand on.
+  if (method === 'POST' && seg[0] === 'roles' && seg[2] === 'temporary') {
+    const role = await find(store, 'Roles', seg[1]);
+    if (!role) throw bad('No such role.', 404);
+    if (!director && role.holder_id !== me.id) throw bad('Only the holder of a role or a director can mark it temporary.', 403);
+    if (!role.holder_id) throw bad('An open seat has no holder to hand it on.');
+    await store.update('Roles', role.id, { temporary: yn(body.temporary === true) });
+    return json({ ok: true });
+  }
+
+  // Giving one item to a new owner: either the whole role moves, or the role is split.
+  if (method === 'POST' && seg[0] === 'items' && seg[2] === 'owner') {
+    needDirector();
+    const item = await find(store, 'Items', seg[1]);
+    const role = item && (await find(store, 'Roles', item.role_id));
+    if (!item || !role) throw bad('No such item.', 404);
+    if (!people.some((p) => p.id === body.person_id && yes(p.active))) throw bad('No such person.');
+    if (body.mode === 'split') {
+      if (!body.new_role_name?.trim()) throw bad('The new role needs a name.');
+      const made = await store.insert('Roles', { name: body.new_role_name.trim(), department_id: role.department_id, reports_to: role.reports_to, holder_id: body.person_id, temporary: 'no' });
+      await store.update('Items', item.id, { role_id: made.id });
+    } else {
+      await store.update('Roles', role.id, { holder_id: body.person_id, temporary: 'no' });
+    }
+    return json({ ok: true });
+  }
+
+  // Generic rows for the tabs the directors keep.
+  if (seg[0] === 'rows' && seg[1] && seg[1] in DIRECTOR_TABS) {
+    needDirector();
+    const tab = seg[1] as TabName;
+    const allowed = DIRECTOR_TABS[tab]!;
+    const patch: Row = {};
+    for (const c of allowed) if (body[c] !== undefined) patch[c] = typeof body[c] === 'boolean' ? yn(body[c]) : String(body[c]).trim();
+    const existing = seg[2] ? await find(store, tab, seg[2]) : undefined;
+    if (seg[2] && !existing) throw bad('That row no longer exists.', 404);
+
+    if (method === 'DELETE' && existing) {
+      const inUse = async (other: TabName, col: string) => (await store.list(other)).some((r) => r[col] === existing.id);
+      if (tab === 'Departments' && ((await inUse('Roles', 'department_id')) || (await inUse('Items', 'department_id')))) throw bad('Move this department’s roles and items first.');
+      if (tab === 'Roles' && ((await inUse('Items', 'role_id')) || (await inUse('Roles', 'reports_to')))) throw bad('Move this role’s items and the seats under it first.');
+      if (tab === 'Items') for (const g of await store.list('Goals')) if (g.item_id === existing.id) await store.remove('Goals', g.id);
+      await store.remove(tab, existing.id);
+      return json({ ok: true });
+    }
+    if (method !== 'POST' && method !== 'PATCH') throw bad('Not found.', 404);
+    const next = { ...(existing || {}), ...patch };
+    await validate(store, tab, next, existing?.id);
+    if (tab === 'Items') {
+      const year = Number(next.year) || quarterOn(iso(now)).year;
+      next.year = String(year);
+      const civil = keyDateIn(year, next.key_date);
+      if (next.key_date && !civil) throw bad('The key date must be a civil date or a Hebrew date such as 14 Adar.');
+      // The live quarter follows the key date unless a director set it by hand.
+      if (civil && patch.live_quarter === undefined) {
+        const overrides = await calendarFor(store, year);
+        next.live_quarter = String(quartersOf(year, overrides).find((x) => x.start <= civil && civil <= x.end)?.quarter || next.live_quarter || '');
+      }
+      if (!existing) next.active = next.active || 'yes';
+    }
+    const saved = existing ? await store.update(tab, existing.id, next) : await store.insert(tab, next);
+    return json({ row: saved });
+  }
+
+  throw bad('Not found.', 404);
+}
+
+async function validate(store: Store, tab: TabName, row: Row, selfId?: string) {
+  const exists = async (other: TabName, id: string) => !!id && (await store.list(other)).some((r) => r.id === id);
+  if (tab === 'Departments') {
+    if (!row.name) throw bad('A department needs a name.');
+    if (!(await exists('People', row.owner_id))) throw bad('A department needs an owner.');
+    if (!/^#[0-9a-fA-F]{6}$/.test(row.color || '')) throw bad('A department needs a colour.');
+  }
+  if (tab === 'Roles') {
+    if (!row.name) throw bad('A role needs a name.');
+    if (!(await exists('Departments', row.department_id))) throw bad('A role sits in a department.');
+    if (row.holder_id && !(await exists('People', row.holder_id))) throw bad('No such person to hold this role.');
+    if (row.reports_to) {
+      // Walk up the chart: a seat may not end up reporting to itself.
+      const roles = await store.list('Roles');
+      for (let at: string | undefined = row.reports_to, hops = 0; at; at = roles.find((r) => r.id === at)?.reports_to, hops++) {
+        if (at === selfId || hops > roles.length) throw bad('A seat cannot report to itself.');
+        if (!roles.some((r) => r.id === at)) throw bad('No such seat to report to.');
+      }
+    }
+  }
+  if (tab === 'Items') {
+    if (!row.name) throw bad('An item needs a name.');
+    if (!ITEM_TYPES.includes(row.type as any)) throw bad('Choose the type of item.');
+    if (!CADENCES.includes(row.cadence as any)) throw bad('Choose how often the item runs.');
+    const role = (await store.list('Roles')).find((r) => r.id === row.role_id);
+    if (!role) throw bad('Every item belongs to a role, which gives it its owner.');
+    row.department_id = role.department_id; // an item sits in its role's department
+    if (row.live_quarter && !['1', '2', '3', '4'].includes(row.live_quarter)) throw bad('The live quarter is 1, 2, 3 or 4.');
+  }
+  if (tab === 'Goals') {
+    const item = (await store.list('Items')).find((r) => r.id === row.item_id);
+    if (!item) throw bad('No such item.');
+    if (!goalEligible(item)) throw bad('Weekly and daily projects carry no goal number.');
+    if (!/^\d+(\.\d+)?$/.test(row.target || '')) throw bad('A goal is always a number.');
+    if (!['1', '2', '3', '4'].includes(row.quarter)) throw bad('A goal belongs to a quarter.');
+  }
+}
+
+/** Annual, monthly and one-time items carry a goal number. Weekly and daily projects run through their tasks. */
+export const goalEligible = (item: Row) => !(item.type === 'Project' && (item.cadence === 'Weekly' || item.cadence === 'Daily'));
+
+export { hebrewYear };

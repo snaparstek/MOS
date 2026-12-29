@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, type Snapshot, type Status } from './api';
+import { accentVars, Logo, MOS_COLOR, MosMark } from './brand';
 import { Board } from './pages/Board';
 import { Dashboard } from './pages/Dashboard';
 import { People } from './pages/People';
@@ -40,12 +41,13 @@ function PinField({ value, onChange, label }: { value: string; onChange: (v: str
 }
 
 function Setup({ token, onDone }: { token: string; onDone: () => void }) {
-  const [f, setF] = useState({ mosadName: '', name: '', pin: '', color: '#2447C9', logo: '', starterSet: true });
+  const [f, setF] = useState({ mosadName: '', name: '', pin: '', color: MOS_COLOR, logo: '', starterSet: true });
   const { busy, error, run } = useAction();
   const submit = (e: FormEvent) => { e.preventDefault(); run(async () => { await api('POST', '/bootstrap', { ...f, token }); location.hash = '/board'; onDone(); }); };
   return (
-    <div className="center" style={{ ['--accent' as any]: f.color }}>
+    <div className="center" style={accentVars(f.color)}>
       <form className="card" onSubmit={submit}>
+        <MosMark size={48} />
         <div><h1>Set up your mosad</h1><p className="muted" style={{ margin: '4px 0 0' }}>Asked once. A director can change any of it later in Settings.</p></div>
         <label className="field"><span>Name of the mosad</span><input value={f.mosadName} onChange={(e) => setF({ ...f, mosadName: e.target.value })} required /></label>
         <LogoPicker value={f.logo} onChange={(logo) => setF({ ...f, logo })} />
@@ -67,6 +69,7 @@ function Join({ token, status, onDone }: { token: string; status: Status; onDone
   return (
     <div className="center">
       <form className="card" onSubmit={submit}>
+        <Logo src={status.mosad.logo} size={48} />
         <div><h1>Welcome to {status.mosad.name || 'MOS'}</h1><p className="muted" style={{ margin: '4px 0 0' }}>Choose a PIN. This phone will be remembered, and from now on the app will ask only for your PIN.</p></div>
         <PinField label="Choose your PIN, 4 to 8 digits" value={pin} onChange={setPin} />
         {error && <div className="err" role="alert">{error}</div>}
@@ -80,12 +83,13 @@ function SignIn({ status, onDone }: { status: Status; onDone: () => void }) {
   const [pin, setPin] = useState('');
   const { busy, error, run } = useAction();
   if (!status.rememberedName) {
-    return <div className="center"><div className="card"><h1>{status.mosad.name || 'MOS'}</h1><p style={{ margin: 0 }}>This phone is not signed in. Ask a director for your sign-in link and open it on this phone.</p></div></div>;
+    return <div className="center"><div className="card"><Logo src={status.mosad.logo} size={48} /><h1>{status.mosad.name || 'MOS'}</h1><p style={{ margin: 0 }}>This phone is not signed in. Ask a director for your sign-in link and open it on this phone.</p></div></div>;
   }
   const submit = (e: FormEvent) => { e.preventDefault(); run(async () => { await api('POST', '/login', { pin }); onDone(); }).then((ok) => { if (!ok) setPin(''); }); };
   return (
     <div className="center">
       <form className="card" onSubmit={submit}>
+        <Logo src={status.mosad.logo} size={48} />
         <div><h1>Hello, {status.rememberedName}</h1><p className="muted" style={{ margin: '4px 0 0' }}>{status.mosad.name}</p></div>
         <PinField label="Your PIN" value={pin} onChange={setPin} />
         {error && <div className="err" role="alert">{error}</div>}
@@ -107,7 +111,7 @@ function Shell({ hash, children }: { hash: string; children: ReactNode }) {
     <div className="shell">
       <nav className="nav" aria-label="Main">
         <div className="brand">
-          {snap.mosad.logo ? <img src={snap.mosad.logo} alt="" /> : <span className="nologo" aria-hidden="true">{(snap.mosad.name || 'M')[0]}</span>}
+          <Logo src={snap.mosad.logo} />
           <span><strong>{snap.mosad.name}</strong><br /><span className="small muted">MOS</span></span>
         </div>
         {PAGES.filter((p) => !p[2] || snap.director).map(([path, label]) => (
@@ -140,14 +144,14 @@ export function App() {
   useEffect(() => { reload(); }, [reload]);
 
   const color = snap?.mosad.color || status?.mosad.color;
-  useEffect(() => { if (color) document.documentElement.style.setProperty('--accent', color); }, [color]);
+  useEffect(() => { for (const [k, v] of Object.entries(accentVars(color || MOS_COLOR))) document.documentElement.style.setProperty(k, String(v)); }, [color]);
   useEffect(() => { document.title = snap?.mosad.name || status?.mosad.name || 'MOS'; }, [snap, status]);
 
-  if (error) return <div className="center"><div className="card"><h1>MOS</h1><div className="err" role="alert">{error}</div><button className="btn" onClick={reload}>Try again</button></div></div>;
+  if (error) return <div className="center"><div className="card"><MosMark size={48} /><h1>MOS</h1><div className="err" role="alert">{error}</div><button className="btn" onClick={reload}>Try again</button></div></div>;
   if (!status) return <div className="center muted">Loading…</div>;
 
   const [, page, arg] = hash.split('/');
-  if (status.needsSetup) return page === 'setup' && arg ? <Setup token={arg} onDone={reload} /> : <div className="center"><div className="card"><h1>MOS</h1><p style={{ margin: 0 }}>This mosad is not set up yet. Open the setup link you were given.</p></div></div>;
+  if (status.needsSetup) return page === 'setup' && arg ? <Setup token={arg} onDone={reload} /> : <div className="center"><div className="card"><MosMark size={48} /><h1>MOS</h1><p style={{ margin: 0 }}>This mosad is not set up yet. Open the setup link you were given.</p></div></div>;
   if (page === 'join' && arg && !status.signedIn) return <Join token={arg} status={status} onDone={reload} />;
   if (!snap) return <SignIn status={status} onDone={reload} />;
 

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { useAction, useSnap } from '../App';
+import { accentVars, MOS_COLOR } from '../brand';
 
-const SWATCHES: Array<[string, string]> = [['MOS blue', '#2447C9'], ['Navy', '#1B2A4A'], ['Teal', '#0B7285'], ['Green', '#14613A'], ['Purple', '#6D3FB0'], ['Maroon', '#8A1F3D'], ['Burnt orange', '#A8480A'], ['Charcoal', '#15181E']];
+const SWATCHES: Array<[string, string]> = [['MOS wine', MOS_COLOR], ['Navy', '#1B2A4A'], ['Teal', '#0B7285'], ['Green', '#14613A'], ['Purple', '#6D3FB0'], ['Maroon', '#8A1F3D'], ['Burnt orange', '#A8480A'], ['Charcoal', '#15181E']];
 
 export function ColourPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
@@ -32,7 +33,7 @@ async function shrink(file: File): Promise<string> {
 export function LogoPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [error, setError] = useState('');
   return (
-    <div className="field"><span>Logo · shows in the top corner of every page</span>
+    <div className="field"><span>Logo · shows in the top corner of every page. Without one, the MOS mark shows.</span>
       <div className="row">
         {value ? <img src={value} alt="Your logo" style={{ width: 56, height: 56, objectFit: 'contain', borderRadius: 8, background: '#fff', border: '1px solid var(--line)' }} /> : <span className="muted small" style={{ width: 56, height: 56, display: 'grid', placeItems: 'center', border: '1.5px dashed var(--line2)', borderRadius: 8, textAlign: 'center' }}>No logo</span>}
         <label className="btn" style={{ display: 'inline-flex', alignItems: 'center' }}>Upload logo
@@ -48,14 +49,14 @@ export function LogoPicker({ value, onChange }: { value: string; onChange: (v: s
 
 export function Settings() {
   const { snap, reload } = useSnap();
-  const [f, setF] = useState({ name: snap.mosad.name, logo: snap.mosad.logo, color: snap.mosad.color || '#2447C9' });
+  const [f, setF] = useState({ name: snap.mosad.name, logo: snap.mosad.logo, color: snap.mosad.color || MOS_COLOR });
   const [saved, setSaved] = useState(false);
   const { busy, error, run } = useAction();
   const save = () => run(async () => { await api('PUT', '/mosad', f); await reload(); setSaved(true); });
   return (
     <>
       <div className="head"><div><h1>Settings</h1><span className="muted">Directors only</span></div></div>
-      <div className="card col" style={{ maxWidth: 640, ['--accent' as any]: /^#[0-9a-fA-F]{6}$/.test(f.color) ? f.color : undefined }}>
+      <div className="card col" style={{ maxWidth: 640, ...accentVars(f.color) }}>
         <h2>Your mosad</h2>
         <label className="field"><span>Name</span><input value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setSaved(false); }} /></label>
         <LogoPicker value={f.logo} onChange={(logo) => { setF({ ...f, logo }); setSaved(false); }} />

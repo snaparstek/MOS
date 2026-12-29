@@ -114,7 +114,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     for (const k of MOSAD_KEYS) {
       if (typeof patch[k] !== 'string') continue;
       if (k === 'logo' && patch[k] && (!/^data:image\/(png|jpeg|webp);base64,/.test(patch[k] as string) || (patch[k] as string).length > 45000)) throw bad('The logo must be a small PNG, JPEG or WebP picture.');
-      if (k === 'color' && patch[k] && !/^#[0-9a-fA-F]{6}$/.test(patch[k] as string)) throw bad('The colour must be a code like #2447C9.');
+      if (k === 'color' && patch[k] && !/^#[0-9a-fA-F]{6}$/.test(patch[k] as string)) throw bad('The colour must be a code like #4A0F2B.');
       if (mosadRows.some((r) => r.id === k)) await store.update('Mosad', k, { value: patch[k] as string });
       else await store.insert('Mosad', { id: k, value: patch[k] as string });
     }
@@ -133,7 +133,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     if (!env.SETUP_TOKEN || body.token !== env.SETUP_TOKEN) throw bad('That setup link is not valid.', 403);
     if (!body.name?.trim() || !body.mosadName?.trim()) throw bad('Your name and the name of the mosad are both needed.');
     if (!auth.validPin(body.pin)) throw bad('Choose a PIN of 4 to 8 digits.');
-    await setMosad({ name: body.mosadName.trim(), color: body.color || '#2447C9', logo: body.logo || '' });
+    await setMosad({ name: body.mosadName.trim(), color: body.color || '#4A0F2B', logo: body.logo || '' });
     const director = await store.insert('People', {
       name: body.name.trim(), kind: 'staff', email: String(body.email || ''), director: 'yes', active: 'yes', pin_hash: await auth.hashPin(body.pin), pin_fails: '0',
     });

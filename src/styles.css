@@ -1,7 +1,8 @@
 /* MOS look. --accent is the mosad's main colour, set at setup. Department and status colours are fixed. */
 :root {
-  --accent: #2447C9;
-  --accent-tint: color-mix(in srgb, var(--accent) 10%, white);
+  --accent: #4A0F2B;
+  --accent-tint: #FBE6EC;
+  --accent-tag: #FFB8C9;
   --accent-dark: color-mix(in srgb, var(--accent) 78%, black);
   --ground: #F4F5F7; --surface: #FFFFFF; --ink: #15181E; --ink2: #586170; --line: #E4E7EC; --line2: #C9CED6;
   --on: #14613A; --on-bg: #E3F3EA; --off: #8A2A1A; --off-bg: #FBE7E3; --none: #3D4654; --none-bg: #E9ECF1;
@@ -14,6 +15,7 @@ h1 { font-size: 26px; } h2 { font-size: 17px; } h3 { font-size: 15px; }
 a { color: var(--accent); } a:hover { color: var(--accent-dark); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
+input[type="checkbox"] { accent-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .muted { color: var(--ink2); } .small { font-size: 12px; } .right { margin-left: auto; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .col { display: flex; flex-direction: column; gap: 12px; }
@@ -36,7 +38,7 @@ button { cursor: pointer; }
 .tag.plain { border: 1px solid var(--line2); color: var(--ink2); font-weight: 500; }
 .tag.Project { color: #8A4B0B; background: #FDF0E1; } .tag.Infrastructure { color: #1F5468; background: #E3EEF3; }
 .tag.Product { color: #5B2E9A; background: #F1EAFB; } .tag.Campaign { color: #9C2257; background: #FCE8F1; } .tag.System { color: #3D4654; background: #E9ECF1; }
-.tag.priority { color: var(--accent-dark); background: var(--accent-tint); }
+.tag.priority { color: var(--accent-dark); background: var(--accent-tag); }
 .tag.temp { color: #7A4A00; background: #FFE9B8; } .tag.open { color: var(--off); background: #FFF6DB; }
 .stripe { flex: none; width: 5px; align-self: stretch; min-height: 26px; border-radius: 3px; }
 .pill { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line2); background: #fff; font-size: 13px; }
@@ -46,8 +48,6 @@ button { cursor: pointer; }
 .shell { display: flex; min-height: 100%; }
 .nav { flex: none; width: 210px; background: var(--surface); border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 14px; }
-.brand img, .brand .nologo { width: 40px; height: 40px; border-radius: 8px; object-fit: contain; flex: none; }
-.brand .nologo { display: grid; place-items: center; background: var(--accent-tint); color: var(--accent-dark); font: 600 16px 'Space Grotesk', sans-serif; }
 .brand strong { font: 600 15px/1.2 'Space Grotesk', sans-serif; }
 .nav a.link { display: flex; align-items: center; min-height: 42px; padding: 0 12px; border-radius: 8px; color: var(--ink); text-decoration: none; }
 .nav a.link[aria-current="page"] { background: var(--accent-tint); color: var(--accent-dark); font-weight: 600; }

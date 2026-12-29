@@ -5,7 +5,8 @@ import { Board } from './pages/Board';
 import { Dashboard } from './pages/Dashboard';
 import { People } from './pages/People';
 import { Year } from './pages/Year';
-import { Settings, ColourPicker, LogoPicker } from './pages/Settings';
+import { BrandFields, Settings } from './pages/Settings';
+import { STARTER } from '../server/starter';
 
 interface Ctx { snap: Snapshot; reload: () => Promise<void> }
 const SnapCtx = createContext<Ctx | null>(null);
@@ -32,11 +33,16 @@ export function useAction() {
   return { busy, error, run, setError };
 }
 
-function PinField({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+export function PinField({ value, onChange, label, isNew, id = 'pin' }: { value: string; onChange: (v: string) => void; label: string; isNew?: boolean; id?: string }) {
+  const [show, setShow] = useState(false);
   return (
-    <label className="field"><span>{label}</span>
-      <input type="password" inputMode="numeric" autoComplete="off" pattern="\d{4,8}" maxLength={8} value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))} required />
-    </label>
+    <div className="field"><span><label htmlFor={id}>{label}</label></span>
+      <span className="pin">
+        <input id={id} type={show ? 'text' : 'password'} inputMode="numeric" autoComplete="off" pattern="\d{4,8}" title="4 to 8 digits" maxLength={8} value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))} aria-describedby={isNew ? `${id}-hint` : undefined} required />
+        <button type="button" aria-label={show ? 'Hide PIN' : 'Show PIN'} onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button>
+      </span>
+      {isNew && <span className="hint" id={`${id}-hint`}>4 to 8 digits. You’ll use it to sign in.</span>}
+    </div>
   );
 }
 
@@ -46,17 +52,24 @@ function Setup({ token, onDone }: { token: string; onDone: () => void }) {
   const submit = (e: FormEvent) => { e.preventDefault(); run(async () => { await api('POST', '/bootstrap', { ...f, token }); location.hash = '/board'; onDone(); }); };
   return (
     <div className="center" style={accentVars(f.color)}>
-      <form className="card" onSubmit={submit}>
+      <form className="card" style={{ gap: 18 }} onSubmit={submit}>
         <MosMark size={48} />
-        <div><h1>Set up your Mosed</h1><p className="muted" style={{ margin: '4px 0 0' }}>Asked once. A director can change any of it later in Settings.</p></div>
-        <label className="field"><span>Name of the Mosed</span><input value={f.mosedName} onChange={(e) => setF({ ...f, mosedName: e.target.value })} required /></label>
-        <LogoPicker value={f.logo} onChange={(logo) => setF({ ...f, logo })} />
-        <ColourPicker value={f.color} onChange={(color) => setF({ ...f, color })} />
-        <label className="field"><span>Your name (you become the first director)</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></label>
-        <PinField label="Choose your PIN, 4 to 8 digits" value={f.pin} onChange={(pin) => setF({ ...f, pin })} />
-        <label className="row"><input type="checkbox" checked={f.starterSet} onChange={(e) => setF({ ...f, starterSet: e.target.checked })} style={{ width: 18, height: 18 }} /><span>Start with a typical Chabad house’s departments, roles and yearly items</span></label>
+        <div><h1>Set up your Mosed</h1><p className="muted" style={{ margin: '4px 0 0' }}>You can change everything later in Settings.</p></div>
+        <label className="field"><span>Name of your Mosed</span><input value={f.mosedName} onChange={(e) => setF({ ...f, mosedName: e.target.value })} autoComplete="organization" required /></label>
+        <BrandFields value={f} onChange={(b) => setF({ ...f, ...b })} />
+        <label className="field"><span>Your name</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" required /></label>
+        <PinField label="Create a PIN" isNew value={f.pin} onChange={(pin) => setF({ ...f, pin })} />
+        <div className="choice">
+          <input id="starter" type="checkbox" checked={f.starterSet} onChange={(e) => setF({ ...f, starterSet: e.target.checked })} />
+          <div className="grow">
+            <label htmlFor="starter"><strong>Start with a typical Chabad House</strong><br /><span className="hint">Departments, roles, and projects, ready for you to edit.</span></label>
+            <details className="peek"><summary>See what’s included</summary>
+              <ul>{STARTER.map(([name, color, roles]) => <li key={name}><span className="stripe" style={{ background: color }} aria-hidden="true" /><span><strong>{name}</strong><br /><span className="muted">{roles.flatMap(([role, items]) => (items.length ? items.map((i) => i[0]) : [role])).join(', ')}</span></span></li>)}</ul>
+            </details>
+          </div>
+        </div>
         {error && <div className="err" role="alert">{error}</div>}
-        <button className="btn primary" disabled={busy}>{busy ? 'Setting up…' : 'Finish setup'}</button>
+        <button className="btn primary" style={{ minHeight: 46, fontSize: 15 }} disabled={busy}>{busy ? 'Setting up…' : 'Finish setup'}</button>
       </form>
     </div>
   );
@@ -69,11 +82,11 @@ function Join({ token, status, onDone }: { token: string; status: Status; onDone
   return (
     <div className="center">
       <form className="card" onSubmit={submit}>
-        <Logo src={status.mosed.logo} size={48} />
-        <div><h1>Welcome to {status.mosed.name || 'MOS'}</h1><p className="muted" style={{ margin: '4px 0 0' }}>Choose a PIN. This phone will be remembered, and from now on the app will ask only for your PIN.</p></div>
-        <PinField label="Choose your PIN, 4 to 8 digits" value={pin} onChange={setPin} />
+        <Logo src={status.mosed.logo} size={64} />
+        <div><h1>Welcome to {status.mosed.name || 'MOS'}</h1><p className="muted" style={{ margin: '4px 0 0' }}>Create a PIN to get started. We’ll remember you on this device.</p></div>
+        <PinField label="Create a PIN" isNew value={pin} onChange={setPin} />
         {error && <div className="err" role="alert">{error}</div>}
-        <button className="btn primary" disabled={busy}>Save my PIN and sign in</button>
+        <button className="btn primary" disabled={busy}>Continue</button>
       </form>
     </div>
   );
@@ -83,18 +96,18 @@ function SignIn({ status, onDone }: { status: Status; onDone: () => void }) {
   const [pin, setPin] = useState('');
   const { busy, error, run } = useAction();
   if (!status.rememberedName) {
-    return <div className="center"><div className="card"><Logo src={status.mosed.logo} size={48} /><h1>{status.mosed.name || 'MOS'}</h1><p style={{ margin: 0 }}>This phone is not signed in. Ask a director for your sign-in link and open it on this phone.</p></div></div>;
+    return <div className="center"><div className="card"><Logo src={status.mosed.logo} size={64} /><h1>{status.mosed.name || 'MOS'}</h1><p style={{ margin: 0 }}>To sign in on this device, ask a director for a sign-in link and open it here.</p></div></div>;
   }
   const submit = (e: FormEvent) => { e.preventDefault(); run(async () => { await api('POST', '/login', { pin }); onDone(); }).then((ok) => { if (!ok) setPin(''); }); };
   return (
     <div className="center">
       <form className="card" onSubmit={submit}>
-        <Logo src={status.mosed.logo} size={48} />
+        <Logo src={status.mosed.logo} size={64} />
         <div><h1>Hello, {status.rememberedName}</h1><p className="muted" style={{ margin: '4px 0 0' }}>{status.mosed.name}</p></div>
-        <PinField label="Your PIN" value={pin} onChange={setPin} />
+        <PinField label="PIN" value={pin} onChange={setPin} />
         {error && <div className="err" role="alert">{error}</div>}
         <button className="btn primary" disabled={busy}>Sign in</button>
-        <button type="button" className="btn quiet" onClick={() => run(async () => { await api('POST', '/logout', { forget: true }); onDone(); })}>I am not {status.rememberedName}</button>
+        <button type="button" className="btn quiet" onClick={() => run(async () => { await api('POST', '/logout', { forget: true }); onDone(); })}>Not {status.rememberedName}?</button>
       </form>
     </div>
   );
@@ -118,7 +131,7 @@ function Shell({ hash, children }: { hash: string; children: ReactNode }) {
           <a key={path} className="link" href={`#${path}`} aria-current={current === path ? 'page' : undefined}>{label}</a>
         ))}
         <div className="navfoot" style={{ marginTop: 'auto', padding: '12px 10px 0' }}>
-          <div className="small muted">{snap.me.name}{snap.director ? ' · director' : ''}</div>
+          <div className="small muted">{snap.me.name}{snap.director ? ' · Director' : ''}</div>
           <button className="btn quiet" style={{ marginTop: 8, width: '100%' }} onClick={async () => { await api('POST', '/logout', {}); await reload(); }}>Sign out</button>
         </div>
       </nav>
@@ -151,7 +164,7 @@ export function App() {
   if (!status) return <div className="center muted">Loading…</div>;
 
   const [, page, arg] = hash.split('/');
-  if (status.needsSetup) return page === 'setup' && arg ? <Setup token={arg} onDone={reload} /> : <div className="center"><div className="card"><MosMark size={48} /><h1>MOS</h1><p style={{ margin: 0 }}>This Mosed is not set up yet. Open the setup link you were given.</p></div></div>;
+  if (status.needsSetup) return page === 'setup' && arg ? <Setup token={arg} onDone={reload} /> : <div className="center"><div className="card"><MosMark size={48} /><h1>Welcome to MOS</h1><p style={{ margin: 0 }}>Open your setup link to get started.</p></div></div>;
   if (page === 'join' && arg && !status.signedIn) return <Join token={arg} status={status} onDone={reload} />;
   if (!snap) return <SignIn status={status} onDone={reload} />;
 

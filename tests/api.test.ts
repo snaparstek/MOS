@@ -61,6 +61,11 @@ describe('calendar', () => {
 });
 
 describe('setup and sign-in', () => {
+  it('goes by the date where the Mosed is, not the date in UTC', async () => {
+    const { director } = await setUp();
+    const evening = new Date('2026-12-29T01:30:00Z'); // 8:30 in the evening of December 28 in New York
+    expect((await director('GET', '/snapshot', undefined, { at: evening })).body.today).toBe('2026-12-28');
+  });
   it('sets the Mosed up once, with the starter set', async () => {
     const { store, director } = await setUp();
     const snap = (await director('GET', '/snapshot')).body;
@@ -105,6 +110,18 @@ describe('setup and sign-in', () => {
     expect((await director('POST', '/login', { pin: '4821' })).status).toBe(429); // still locked
     const later = new Date(NOW.getTime() + 16 * 60000);
     expect((await director('POST', '/login', { pin: '4821' }, { at: later })).status).toBe(200);
+  });
+  it('lets a person change their own name, and their PIN if they know the current one', async () => {
+    const { director } = await setUp();
+    expect((await director('PUT', '/me', { name: 'Rabbi Mendel' })).status).toBe(200);
+    expect((await director('GET', '/snapshot')).body.me.name).toBe('Rabbi Mendel');
+    expect((await director('PUT', '/me', { current_pin: '0000', pin: '1357' })).status).toBe(401);
+    expect((await director('PUT', '/me', { current_pin: '4821', pin: '13' })).status).toBe(400);
+    expect((await director('PUT', '/me', { current_pin: '4821', pin: '1357' })).status).toBe(200);
+    await director('POST', '/logout', {});
+    expect((await director('PUT', '/me', { name: 'X' })).status).toBe(401);
+    expect((await director('POST', '/login', { pin: '4821' })).status).toBe(401);
+    expect((await director('POST', '/login', { pin: '1357' })).status).toBe(200);
   });
   it('forgets a phone on request', async () => {
     const { director } = await setUp();

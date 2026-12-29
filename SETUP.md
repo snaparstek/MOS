@@ -34,14 +34,15 @@ The app signs in to Google as a "service account": an identity that belongs to t
 | `GOOGLE_PRIVATE_KEY` | `private_key` from the key file, the whole value including the BEGIN and END lines |
 | `SESSION_SECRET` | Any long random text, 40 characters or more. Keeps sign-ins secure |
 | `SETUP_TOKEN` | Any random text, 20 characters or more. Used once, in the next step |
+| `TIME_ZONE` | Optional. Only for a Mosed outside New York time, such as `America/Chicago` |
 
 4. Deploy (or redeploy, if the first deploy ran before the secrets were added).
 
 ## 4. Set the Mosed up
 
 1. Open `https://<your-site>/#/setup/<SETUP_TOKEN>`.
-2. Enter the Mosed's name, logo and main colour, your own name and a PIN. You become the first director.
-3. Leave "Start with a typical Chabad house's departments, roles and yearly items" ticked to begin from the starter set.
+2. Enter the Mosed's name, logo and main color, your own name and a PIN. You become the first director.
+3. Leave "Start with a typical Chabad House" ticked to begin from the starter set.
 
 The setup link works only once. After that, add each person under **People and roles** and send them the sign-in link the app gives you.
 

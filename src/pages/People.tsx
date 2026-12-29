@@ -4,7 +4,8 @@ import { useAction, useSnap } from '../App';
 import { lookups } from './shared';
 
 const KINDS = ['staff', 'volunteer', 'lay leader', 'donor'];
-const DEPT_COLOURS = ['#2447C9', '#0B7285', '#B45309', '#6D3FB0', '#4A5464', '#14613A', '#8A1F3D'];
+const kindLabel = (k: string) => k.charAt(0).toUpperCase() + k.slice(1);
+const DEPT_COLORS = ['#2447C9', '#0B7285', '#B45309', '#6D3FB0', '#4A5464', '#14613A', '#8A1F3D'];
 
 export function People() {
   const { snap, reload } = useSnap();
@@ -13,19 +14,19 @@ export function People() {
   const { busy, error, run } = useAction();
   const [link, setLink] = useState<{ name: string; url: string } | null>(null);
   const [np, setNp] = useState({ name: '', kind: 'staff', director: false });
-  const [nd, setNd] = useState({ name: '', color: DEPT_COLOURS[0] });
+  const [nd, setNd] = useState({ name: '', color: DEPT_COLORS[0] });
   const [newRole, setNewRole] = useState<Record<string, string>>({});
   const act = (fn: () => Promise<unknown>) => run(async () => { await fn(); await reload(); });
   const patchRole = (r: Row, patch: Record<string, unknown>) => act(() => api('PATCH', `/rows/Roles/${r.id}`, patch));
 
   return (
     <>
-      <div className="head"><div><h1>People and roles</h1><span className="muted">{snap.people.length} people · {snap.roles.length} roles · {snap.roles.filter((r) => !r.holder_id).length} open seats · a role carries its items, and whoever holds it owns them</span></div></div>
+      <div className="head"><div><h1>People and roles</h1><span className="muted">{snap.people.length} people · {snap.roles.length} roles · {snap.roles.filter((r) => !r.holder_id).length} open seats</span></div></div>
       {error && <div className="err" role="alert">{error}</div>}
       {link && (
         <div className="note col" style={{ gap: 6 }}>
           <strong>Sign-in link for {link.name}</strong>
-          <span>Send them this link. It works once, on their own phone, and expires in 7 days.</span>
+          <span>Send {link.name} this link. It works once and expires in 7 days.</span>
           <div className="row"><input className="input grow" readOnly value={link.url} onFocus={(e) => e.target.select()} aria-label="Sign-in link" /><button className="btn" onClick={() => navigator.clipboard?.writeText(link.url)}>Copy</button><button className="btn quiet" onClick={() => setLink(null)}>Done</button></div>
         </div>
       )}
@@ -35,8 +36,8 @@ export function People() {
         <div className="list">
           {snap.people.map((p) => (
             <div className="item" key={p.id}>
-              <span className="grow"><strong>{p.name}</strong> <span className="muted">· {p.kind}</span> {p.director === 'yes' && <span className="tag priority">Director</span>}<br /><span className="small muted">{snap.roles.filter((r) => r.holder_id === p.id).map((r) => r.name).join(', ') || 'No roles yet'}</span></span>
-              <span className="small muted">{p.has_pin === 'yes' ? 'Signed in before' : p.invited === 'yes' ? 'Link sent, not used yet' : 'No sign-in link yet'}</span>
+              <span className="grow"><strong>{p.name}</strong> <span className="muted">· {kindLabel(p.kind)}</span> {p.director === 'yes' && <span className="tag priority">Director</span>}<br /><span className="small muted">{snap.roles.filter((r) => r.holder_id === p.id).map((r) => r.name).join(', ') || 'No roles yet'}</span></span>
+              <span className="small muted">{p.has_pin === 'yes' ? 'Joined' : p.invited === 'yes' ? 'Invited' : 'Not invited yet'}</span>
               {can && <button className="btn quiet" disabled={busy} onClick={() => run(async () => { const r = await api('POST', `/people/${p.id}/invite`); setLink({ name: p.name, url: r.link }); await reload(); })}>New sign-in link</button>}
             </div>
           ))}
@@ -44,9 +45,9 @@ export function People() {
         {can && (
           <form className="card row" onSubmit={(e) => { e.preventDefault(); run(async () => { const r = await api('POST', '/people', np); setLink({ name: np.name, url: r.link }); setNp({ name: '', kind: 'staff', director: false }); await reload(); }); }}>
             <label className="field grow"><span>Add a person</span><input value={np.name} placeholder="Name" onChange={(e) => setNp({ ...np, name: e.target.value })} required /></label>
-            <label className="field" style={{ width: 140 }}><span>Kind</span><select value={np.kind} onChange={(e) => setNp({ ...np, kind: e.target.value })}>{KINDS.map((k) => <option key={k}>{k}</option>)}</select></label>
+            <label className="field" style={{ width: 140 }}><span>Type</span><select value={np.kind} onChange={(e) => setNp({ ...np, kind: e.target.value })}>{KINDS.map((k) => <option key={k} value={k}>{kindLabel(k)}</option>)}</select></label>
             <label className="row" style={{ minHeight: 40, alignSelf: 'flex-end' }}><input type="checkbox" checked={np.director} onChange={(e) => setNp({ ...np, director: e.target.checked })} style={{ width: 18, height: 18 }} /><span>Director</span></label>
-            <button className="btn primary" style={{ alignSelf: 'flex-end' }} disabled={busy}>Add and get link</button>
+            <button className="btn primary" style={{ alignSelf: 'flex-end' }} disabled={busy}>Add person</button>
           </form>
         )}
       </section>
@@ -66,7 +67,7 @@ export function People() {
                 const items = snap.items.filter((i) => i.role_id === r.id);
                 return (
                   <div className="item" key={r.id} style={{ background: r.holder_id ? undefined : '#FFF6DB' }}>
-                    <span className="grow"><strong>{r.name}</strong> {r.temporary === 'yes' && <span className="tag temp">↪ Temporary</span>} {!r.holder_id && <span className="tag open">Open seat</span>}<br /><span className="small muted">{items.map((i) => i.name).join(', ') || 'Carries no items yet'}</span></span>
+                    <span className="grow"><strong>{r.name}</strong> {r.temporary === 'yes' && <span className="tag temp">↪ Temporary</span>} {!r.holder_id && <span className="tag open">Open seat</span>}<br /><span className="small muted">{items.map((i) => i.name).join(', ') || 'No items yet'}</span></span>
                     {can ? (
                       <>
                         <label className="row small muted">Held by<select className="input" style={{ width: 140 }} value={r.holder_id} onChange={(e) => patchRole(r, { holder_id: e.target.value, temporary: false })}><option value="">Open seat</option>{snap.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
@@ -88,14 +89,13 @@ export function People() {
           );
         })}
         {can && (
-          <form className="card row" onSubmit={(e) => { e.preventDefault(); act(async () => { await api('POST', '/rows/Departments', { ...nd, owner_id: snap.me.id }); setNd({ name: '', color: DEPT_COLOURS[(snap.departments.length + 1) % DEPT_COLOURS.length] }); }); }}>
+          <form className="card row" onSubmit={(e) => { e.preventDefault(); act(async () => { await api('POST', '/rows/Departments', { ...nd, owner_id: snap.me.id }); setNd({ name: '', color: DEPT_COLORS[(snap.departments.length + 1) % DEPT_COLORS.length] }); }); }}>
             <label className="field grow"><span>Add a department</span><input value={nd.name} placeholder="Name" onChange={(e) => setNd({ ...nd, name: e.target.value })} required /></label>
-            <div className="field"><span>Colour</span><div className="row" style={{ gap: 6 }}>{DEPT_COLOURS.map((c) => <button type="button" key={c} className="swatch" style={{ background: c, width: 32, height: 32 }} aria-label={`Colour ${c}`} aria-pressed={nd.color === c} onClick={() => setNd({ ...nd, color: c })} />)}</div></div>
+            <div className="field"><span>Color</span><div className="row" style={{ gap: 6 }}>{DEPT_COLORS.map((c) => <button type="button" key={c} className="swatch" style={{ background: c, width: 32, height: 32 }} aria-label={`Color ${c}`} aria-pressed={nd.color === c} onClick={() => setNd({ ...nd, color: c })} />)}</div></div>
             <button className="btn primary" style={{ alignSelf: 'flex-end' }} disabled={busy}>Add department</button>
           </form>
         )}
       </section>
-      <div className="card muted">Visual structures (the flow chart of seats), drag and drop, alignment and hiring arrive with the People part of the build.</div>
     </>
   );
 }

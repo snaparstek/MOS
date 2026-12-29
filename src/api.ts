@@ -25,7 +25,7 @@ export const HEBREW_MONTHS: Array<[string, string]> = [
 ];
 const monthLabel = (m: string) => HEBREW_MONTHS.find((x) => x[0] === m)?.[1] || m.replace('Tamuz', 'Tammuz').replace('Tishri', 'Tishrei');
 
-const civilFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const civilFmt = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const hebFmt = new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 export const civil = (iso: string) => (iso ? civilFmt.format(new Date(iso + 'T12:00:00Z')) : '');
 export function hebrew(iso: string) {
@@ -33,7 +33,7 @@ export function hebrew(iso: string) {
   const p = Object.fromEntries(hebFmt.formatToParts(new Date(iso + 'T12:00:00Z')).map((x) => [x.type, x.value]));
   return `${p.day} ${monthLabel(p.month)}`;
 }
-/** "14 Adar · 23 March 2027" for a key date, given the civil date the server worked out. */
+/** "14 Adar · March 23, 2027" for a key date, given the civil date the server worked out. */
 export function keyDateText(item: Row) {
   if (!item.key_date) return '';
   const m = /^H:(\d+) (.+)$/.exec(item.key_date);

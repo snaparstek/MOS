@@ -10,6 +10,8 @@ export const HEBREW_MONTHS = ['Tishri', 'Heshvan', 'Kislev', 'Tevet', 'Shevat', 
 
 const noon = (iso: string) => new Date(iso + 'T12:00:00Z');
 export const iso = (d: Date) => d.toISOString().slice(0, 10);
+/** The date on the wall where the Mosed is, which in the evening is not yet the date in UTC. */
+export const todayIn = (now: Date, timeZone = 'America/New_York') => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 
 export function toHebrew(isoDate: string): HebrewDate {
   const parts = Object.fromEntries(fmt.formatToParts(noon(isoDate)).map((p) => [p.type, p.value]));

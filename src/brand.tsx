@@ -1,19 +1,24 @@
 import type { CSSProperties } from 'react';
+import { contrast, isHex, readable } from './color';
 
-/** The MOS colours. A Mosed that has not set its own main colour gets these. */
+/** The MOS colors. A Mosed that has not set its own main color gets these. */
 export const MOS_COLOR = '#4A0F2B';
 const MOS_TINT = '#FBE6EC';
 const MOS_BLUSH = '#FFB8C9';
 
-/** The main colour and the shades made from it, set together so that a preview shows them all. */
+/** The main color and the shades made from it, set together so that a preview shows them all.
+ *  Buttons are filled with the color exactly as chosen. Where it is used for text, a light color is darkened until it can be read. */
 export function accentVars(color: string): CSSProperties {
-  if (!/^#[0-9a-fA-F]{6}$/.test(color)) return {};
+  if (!isHex(color)) return {};
   const mos = color.toUpperCase() === MOS_COLOR;
+  const text = readable(color);
   return {
     '--accent': color,
+    '--on-accent': contrast(color, '#FFFFFF') >= 4.5 ? '#FFFFFF' : '#15181E',
+    '--accent-text': text,
+    '--accent-dark': `color-mix(in srgb, ${text} 78%, black)`,
     '--accent-tint': mos ? MOS_TINT : `color-mix(in srgb, ${color} 10%, white)`,
     '--accent-tag': mos ? MOS_BLUSH : `color-mix(in srgb, ${color} 22%, white)`,
-    '--accent-dark': `color-mix(in srgb, ${color} 78%, black)`,
   } as CSSProperties;
 }
 

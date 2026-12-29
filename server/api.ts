@@ -4,7 +4,7 @@
 import { CADENCES, ITEM_TYPES, PERSON_KINDS, SECRET_COLUMNS, TABS, yes, yn, type Row, type TabName } from './schema';
 import { find, type Store } from './store';
 import * as auth from './auth';
-import { fromHebrew, hebrewYear, iso, quarterOn, quartersOf } from './calendar';
+import { fromHebrew, hebrewYear, quarterOn, quartersOf, todayIn } from './calendar';
 import { seedStarterSet } from './seed';
 
 export interface Env {
@@ -14,6 +14,7 @@ export interface Env {
   GOOGLE_PRIVATE_KEY: string;
   SESSION_SECRET: string; // signs the sign-in cookies
   SETUP_TOKEN: string; // lets the first director set the Mosed up, once
+  TIME_ZONE?: string; // where the Mosed is; New York time if left out
 }
 
 class HttpError extends Error {
@@ -86,6 +87,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
   const secure = url.protocol === 'https:';
   if (!env.SESSION_SECRET) throw bad('The server is missing its SESSION_SECRET setting.', 500);
 
+  const today = todayIn(now, env.TIME_ZONE || undefined);
   // Every change must come from our own page: browsers will not add this header to a cross-site form.
   if (method !== 'GET' && req.headers.get('x-mos') !== '1') throw bad('Bad request.', 403);
   const body: Record<string, any> = method === 'GET' ? {} : await req.json().catch(() => ({}));
@@ -113,8 +115,8 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
   const setMosed = async (patch: Record<string, unknown>) => {
     for (const k of MOSED_KEYS) {
       if (typeof patch[k] !== 'string') continue;
-      if (k === 'logo' && patch[k] && (!/^data:image\/(png|jpeg|webp);base64,/.test(patch[k] as string) || (patch[k] as string).length > 45000)) throw bad('The logo must be a small PNG, JPEG or WebP picture.');
-      if (k === 'color' && patch[k] && !/^#[0-9a-fA-F]{6}$/.test(patch[k] as string)) throw bad('The colour must be a code like #4A0F2B.');
+      if (k === 'logo' && patch[k] && (!/^data:image\/(png|jpeg|webp);base64,/.test(patch[k] as string) || (patch[k] as string).length > 45000)) throw bad('That logo can’t be used. Try a PNG or JPG.');
+      if (k === 'color' && patch[k] && !/^#[0-9a-fA-F]{6}$/.test(patch[k] as string)) throw bad('Choose a color.');
       if (mosedRows.some((r) => r.id === k)) await store.update('Mosed', k, { value: patch[k] as string });
       else await store.insert('Mosed', { id: k, value: patch[k] as string });
     }
@@ -130,14 +132,14 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
 
   if (method === 'POST' && path === '/bootstrap') {
     if (people.length) throw bad('This Mosed is already set up.', 409);
-    if (!env.SETUP_TOKEN || body.token !== env.SETUP_TOKEN) throw bad('That setup link is not valid.', 403);
-    if (!body.name?.trim() || !body.mosedName?.trim()) throw bad('Your name and the name of the Mosed are both needed.');
+    if (!env.SETUP_TOKEN || body.token !== env.SETUP_TOKEN) throw bad('This setup link isn’t valid.', 403);
+    if (!body.name?.trim() || !body.mosedName?.trim()) throw bad('Enter your name and the name of your Mosed.');
     if (!auth.validPin(body.pin)) throw bad('Choose a PIN of 4 to 8 digits.');
     await setMosed({ name: body.mosedName.trim(), color: body.color || '#4A0F2B', logo: body.logo || '' });
     const director = await store.insert('People', {
       name: body.name.trim(), kind: 'staff', email: String(body.email || ''), director: 'yes', active: 'yes', pin_hash: await auth.hashPin(body.pin), pin_fails: '0',
     });
-    if (body.starterSet !== false) await seedStarterSet(store, director.id, quarterOn(iso(now)).year);
+    if (body.starterSet !== false) await seedStarterSet(store, director.id, quarterOn(today).year);
     return json({ ok: true }, 200, await signIn(director.id));
   }
 
@@ -150,16 +152,22 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     return json({ ok: true }, 200, await signIn(person.id));
   }
 
-  if (method === 'POST' && path === '/login') {
-    if (!remembered) throw bad('This phone is not remembered. Ask a director for a new sign-in link.', 403);
-    if (Number(remembered.locked_until) > now.getTime()) throw bad(`Too many wrong PINs. Try again in ${auth.LOCK_MINUTES} minutes.`, 429);
-    if (!remembered.pin_hash || !(await auth.checkPin(String(body.pin || ''), remembered.pin_hash))) {
-      const fails = Number(remembered.pin_fails || 0) + 1;
+  /** Checks a person's PIN, and locks it for a while after too many wrong tries. */
+  const askPin = async (person: Row, pin: unknown) => {
+    const tooMany = `Too many wrong PINs. Try again in ${auth.LOCK_MINUTES} minutes.`;
+    if (Number(person.locked_until) > now.getTime()) throw bad(tooMany, 429);
+    if (!person.pin_hash || !(await auth.checkPin(String(pin || ''), person.pin_hash))) {
+      const fails = Number(person.pin_fails || 0) + 1;
       const locked = fails >= auth.MAX_PIN_FAILS;
-      await store.update('People', remembered.id, { pin_fails: locked ? '0' : String(fails), locked_until: locked ? String(now.getTime() + auth.LOCK_MINUTES * 60000) : '' });
-      throw locked ? bad(`Too many wrong PINs. Try again in ${auth.LOCK_MINUTES} minutes.`, 429) : bad('That PIN is not right.', 401);
+      await store.update('People', person.id, { pin_fails: locked ? '0' : String(fails), locked_until: locked ? String(now.getTime() + auth.LOCK_MINUTES * 60000) : '' });
+      throw locked ? bad(tooMany, 429) : bad('That PIN isn’t right.', 401);
     }
-    if (remembered.pin_fails !== '0') await store.update('People', remembered.id, { pin_fails: '0', locked_until: '' });
+    if (person.pin_fails !== '0') await store.update('People', person.id, { pin_fails: '0', locked_until: '' });
+  };
+
+  if (method === 'POST' && path === '/login') {
+    if (!remembered) throw bad('Ask a director for a new sign-in link.', 403);
+    await askPin(remembered, body.pin);
     return json({ ok: true }, 200, await signIn(remembered.id));
   }
 
@@ -173,7 +181,6 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
   const needDirector = () => { if (!director) throw bad('Only a director can change this.', 403); };
 
   if (method === 'GET' && path === '/snapshot') {
-    const today = iso(now);
     const q = quarterOn(today, () => ({}));
     const overrides = await calendarFor(store, q.year);
     const current = quarterOn(today, (y) => (y === q.year ? overrides : {}));
@@ -195,6 +202,19 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
   if (method === 'PUT' && path === '/mosed') {
     needDirector();
     await setMosed(body);
+    return json({ ok: true });
+  }
+
+  // Your own name and PIN.
+  if (method === 'PUT' && path === '/me') {
+    const patch: Row = {};
+    if (typeof body.name === 'string') { if (!body.name.trim()) throw bad('Enter your name.'); patch.name = body.name.trim(); }
+    if (body.pin) {
+      if (!auth.validPin(body.pin)) throw bad('Choose a PIN of 4 to 8 digits.');
+      await askPin(me, body.current_pin);
+      patch.pin_hash = await auth.hashPin(body.pin);
+    }
+    if (Object.keys(patch).length) await store.update('People', me.id, patch);
     return json({ ok: true });
   }
 
@@ -236,8 +256,8 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
   if (method === 'POST' && seg[0] === 'roles' && seg[2] === 'temporary') {
     const role = await find(store, 'Roles', seg[1]);
     if (!role) throw bad('No such role.', 404);
-    if (!director && role.holder_id !== me.id) throw bad('Only the holder of a role or a director can mark it temporary.', 403);
-    if (!role.holder_id) throw bad('An open seat has no holder to hand it on.');
+    if (!director && role.holder_id !== me.id) throw bad('Only a director or the person in this role can mark it temporary.', 403);
+    if (!role.holder_id) throw bad('This seat is open. Choose who holds it first.');
     await store.update('Roles', role.id, { temporary: yn(body.temporary === true) });
     return json({ ok: true });
   }
@@ -281,10 +301,10 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     const next = { ...(existing || {}), ...patch };
     await validate(store, tab, next, existing?.id);
     if (tab === 'Items') {
-      const year = Number(next.year) || quarterOn(iso(now)).year;
+      const year = Number(next.year) || quarterOn(today).year;
       next.year = String(year);
       const civil = keyDateIn(year, next.key_date);
-      if (next.key_date && !civil) throw bad('The key date must be a civil date or a Hebrew date such as 14 Adar.');
+      if (next.key_date && !civil) throw bad('Enter a date like March 23, 2027 or 14 Adar.');
       // The live quarter follows the key date unless a director set it by hand.
       if (civil && patch.live_quarter === undefined) {
         const overrides = await calendarFor(store, year);
@@ -304,11 +324,11 @@ async function validate(store: Store, tab: TabName, row: Row, selfId?: string) {
   if (tab === 'Departments') {
     if (!row.name) throw bad('A department needs a name.');
     if (!(await exists('People', row.owner_id))) throw bad('A department needs an owner.');
-    if (!/^#[0-9a-fA-F]{6}$/.test(row.color || '')) throw bad('A department needs a colour.');
+    if (!/^#[0-9a-fA-F]{6}$/.test(row.color || '')) throw bad('Choose a color for the department.');
   }
   if (tab === 'Roles') {
     if (!row.name) throw bad('A role needs a name.');
-    if (!(await exists('Departments', row.department_id))) throw bad('A role sits in a department.');
+    if (!(await exists('Departments', row.department_id))) throw bad('Choose a department for the role.');
     if (row.holder_id && !(await exists('People', row.holder_id))) throw bad('No such person to hold this role.');
     if (row.reports_to) {
       // Walk up the chart: a seat may not end up reporting to itself.
@@ -324,15 +344,15 @@ async function validate(store: Store, tab: TabName, row: Row, selfId?: string) {
     if (!ITEM_TYPES.includes(row.type as any)) throw bad('Choose the type of item.');
     if (!CADENCES.includes(row.cadence as any)) throw bad('Choose how often the item runs.');
     const role = (await store.list('Roles')).find((r) => r.id === row.role_id);
-    if (!role) throw bad('Every item belongs to a role, which gives it its owner.');
+    if (!role) throw bad('Choose a role for this item.');
     row.department_id = role.department_id; // an item sits in its role's department
     if (row.live_quarter && !['1', '2', '3', '4'].includes(row.live_quarter)) throw bad('The live quarter is 1, 2, 3 or 4.');
   }
   if (tab === 'Goals') {
     const item = (await store.list('Items')).find((r) => r.id === row.item_id);
     if (!item) throw bad('No such item.');
-    if (!goalEligible(item)) throw bad('Weekly and daily projects carry no goal number.');
-    if (!/^\d+(\.\d+)?$/.test(row.target || '')) throw bad('A goal is always a number.');
+    if (!goalEligible(item)) throw bad('Weekly and daily projects don’t have a goal number.');
+    if (!/^\d+(\.\d+)?$/.test(row.target || '')) throw bad('The goal must be a number.');
     if (!['1', '2', '3', '4'].includes(row.quarter)) throw bad('A goal belongs to a quarter.');
   }
 }

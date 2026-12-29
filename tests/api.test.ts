@@ -25,7 +25,7 @@ function client(store: MemoryStore, now = NOW) {
 async function setUp() {
   const store = new MemoryStore();
   const director = client(store);
-  const r = await director('POST', '/bootstrap', { token: 'setup-123', mosadName: 'Chabad of the Beaches', name: 'Mendel', pin: '4821', color: '#2447C9' });
+  const r = await director('POST', '/bootstrap', { token: 'setup-123', mosedName: 'Chabad of the Beaches', name: 'Mendel', pin: '4821', color: '#2447C9' });
   expect(r.status).toBe(200);
   return { store, director };
 }
@@ -51,7 +51,7 @@ describe('calendar', () => {
   it('plans an annual item the quarter before', () => {
     expect([1, 2, 3, 4].map(planningQuarter)).toEqual([4, 1, 2, 3]);
   });
-  it('places Hebrew key dates in the mosad year', () => {
+  it('places Hebrew key dates in the Mosed year', () => {
     expect(keyDateIn(5787, 'H:14 Adar')).toBe('2027-03-23');
     expect(keyDateIn(5787, 'H:1 Tishri')).toBe('2026-09-12');
     expect(keyDateIn(5787, 'H:15 Tamuz')).toBe(fromHebrew(5786, 'Tamuz', 15)); // summer opens the year
@@ -61,21 +61,21 @@ describe('calendar', () => {
 });
 
 describe('setup and sign-in', () => {
-  it('sets the mosad up once, with the starter set', async () => {
+  it('sets the Mosed up once, with the starter set', async () => {
     const { store, director } = await setUp();
     const snap = (await director('GET', '/snapshot')).body;
     expect(snap.director).toBe(true);
-    expect(snap.mosad.name).toBe('Chabad of the Beaches');
+    expect(snap.mosed.name).toBe('Chabad of the Beaches');
     expect(snap.calendar).toMatchObject({ year: 5787, quarter: 2 });
     expect(snap.departments).toHaveLength(5);
     const purim = snap.items.find((i: any) => i.name === 'Purim party');
     expect(purim).toMatchObject({ live_quarter: '3', key_date_civil: '2027-03-23', owner_id: snap.me.id });
     expect(snap.people[0].pin_hash).toBeUndefined(); // secrets never leave the server
-    const again = await client(store)('POST', '/bootstrap', { token: 'setup-123', mosadName: 'X', name: 'Y', pin: '1111' });
+    const again = await client(store)('POST', '/bootstrap', { token: 'setup-123', mosedName: 'X', name: 'Y', pin: '1111' });
     expect(again.status).toBe(409);
   });
   it('refuses a wrong setup link', async () => {
-    const r = await client(new MemoryStore())('POST', '/bootstrap', { token: 'nope', mosadName: 'X', name: 'Y', pin: '1111' });
+    const r = await client(new MemoryStore())('POST', '/bootstrap', { token: 'nope', mosedName: 'X', name: 'Y', pin: '1111' });
     expect(r.status).toBe(403);
   });
   it('invites a person by a link that works once', async () => {
@@ -113,7 +113,7 @@ describe('setup and sign-in', () => {
   });
   it('rejects a change that does not come from the app page', async () => {
     const { director } = await setUp();
-    expect((await director('PUT', '/mosad', { name: 'Hacked' }, { header: false })).status).toBe(403);
+    expect((await director('PUT', '/mosed', { name: 'Hacked' }, { header: false })).status).toBe(403);
   });
 });
 
@@ -125,7 +125,7 @@ describe('dashboard rules', () => {
     await rivky('POST', '/join', { token, pin: '7733' });
     const snap = (await rivky('GET', '/snapshot')).body;
     expect((await rivky('POST', '/rows/Items', { name: 'X', type: 'Project', cadence: 'Annual', role_id: snap.roles[0].id })).status).toBe(403);
-    expect((await rivky('PUT', '/mosad', { name: 'X' })).status).toBe(403);
+    expect((await rivky('PUT', '/mosed', { name: 'X' })).status).toBe(403);
     expect((await rivky('POST', '/people', { name: 'Z' })).status).toBe(403);
   });
   it('gives an item the owner and department of its role', async () => {
@@ -194,8 +194,8 @@ describe('dashboard rules', () => {
   });
   it('stores settings and refuses a bad logo', async () => {
     const { director } = await setUp();
-    expect((await director('PUT', '/mosad', { color: '#0B7285', slogan: 'A home for every Jew' })).status).toBe(200);
-    expect((await director('PUT', '/mosad', { logo: 'javascript:alert(1)' })).status).toBe(400);
-    expect((await director('GET', '/snapshot')).body.mosad).toMatchObject({ color: '#0B7285', slogan: 'A home for every Jew' });
+    expect((await director('PUT', '/mosed', { color: '#0B7285', slogan: 'A home for every Jew' })).status).toBe(200);
+    expect((await director('PUT', '/mosed', { logo: 'javascript:alert(1)' })).status).toBe(400);
+    expect((await director('GET', '/snapshot')).body.mosed).toMatchObject({ color: '#0B7285', slogan: 'A home for every Jew' });
   });
 });

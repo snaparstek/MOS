@@ -1,4 +1,4 @@
-/* MOS look. --accent is the mosad's main colour, set at setup. Department and status colours are fixed. */
+/* MOS look. --accent is the Mosed's main colour, set at setup. Department and status colours are fixed. */
 :root {
   --accent: #4A0F2B;
   --accent-tint: #FBE6EC;

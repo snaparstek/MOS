@@ -2,7 +2,7 @@
 // Only this server writes to the Sheets. It signs in as a Google service account
 // that has been given Editor access to the two Sheets.
 
-import { COMMUNITY, MAIN, TABS, type Row, type TabName } from './schema';
+import { COMMUNITY, MAIN, OLD_TAB_NAMES, TABS, type Row, type TabName } from './schema';
 import { clean, newId, type Store } from './store';
 import type { Env } from './api';
 
@@ -120,12 +120,23 @@ export class SheetsStore implements Store {
     rows.splice(rows.indexOf(hit), 1);
   }
 
-  /** Create any missing tabs and write the header row of every tab. Safe to run again. */
+  /** Create any missing tabs, rename any that use an old name (their rows stay), and write every header row. Safe to run again. */
   async init() {
     for (const sheet of [MAIN, COMMUNITY] as const) {
       const tabs = (Object.keys(TABS) as TabName[]).filter((t) => TABS[t].sheet === sheet);
-      const meta = await this.call(tabs[0], '?fields=sheets.properties.title');
+      const meta = await this.call(tabs[0], '?fields=sheets.properties(sheetId,title)');
       const have = new Set<string>((meta.sheets || []).map((s: any) => s.properties.title));
+      const renames = (meta.sheets || []).flatMap((s: any) => {
+        const title = OLD_TAB_NAMES[s.properties.title];
+        return title && tabs.includes(title) && !have.has(title) ? [{ sheetId: s.properties.sheetId, title }] : [];
+      });
+      if (renames.length) {
+        await this.call(tabs[0], ':batchUpdate', {
+          method: 'POST',
+          body: JSON.stringify({ requests: renames.map((properties: any) => ({ updateSheetProperties: { properties, fields: 'title' } })) }),
+        });
+        renames.forEach((r: any) => have.add(r.title));
+      }
       const missing = tabs.filter((t) => !have.has(t));
       if (missing.length) {
         await this.call(tabs[0], ':batchUpdate', {

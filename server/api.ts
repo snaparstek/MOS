@@ -13,7 +13,7 @@ export interface Env {
   GOOGLE_CLIENT_EMAIL: string;
   GOOGLE_PRIVATE_KEY: string;
   SESSION_SECRET: string; // signs the sign-in cookies
-  SETUP_TOKEN: string; // lets the first director set the mosad up, once
+  SETUP_TOKEN: string; // lets the first director set the Mosed up, once
 }
 
 class HttpError extends Error {
@@ -42,7 +42,7 @@ const DIRECTOR_TABS: Partial<Record<TabName, string[]>> = {
   Values: ['text', 'order'],
   Plans: ['horizon', 'text', 'year_added'],
 };
-const MOSAD_KEYS = ['name', 'logo', 'color', 'vision', 'mission', 'slogan', 'pitch'];
+const MOSED_KEYS = ['name', 'logo', 'color', 'vision', 'mission', 'slogan', 'pitch'];
 
 /** A key date is a civil date (2027-03-23) or a Hebrew date that returns every year ("H:14 Adar"). */
 export function keyDateIn(year: number, keyDate: string): string | null {
@@ -50,7 +50,7 @@ export function keyDateIn(year: number, keyDate: string): string | null {
   const m = /^H:(\d{1,2}) (.+)$/.exec(keyDate);
   if (!m) return /^\d{4}-\d{2}-\d{2}$/.test(keyDate) ? keyDate : null;
   try {
-    // Tammuz, Av and Elul after 3 Tammuz fall in the first quarter of the next mosad year.
+    // Tammuz, Av and Elul after 3 Tammuz fall in the first quarter of the next Mosed year.
     const late = ['Av', 'Elul'].includes(m[2]) || (m[2] === 'Tamuz' && Number(m[1]) >= 4);
     return fromHebrew(late ? year - 1 : year, m[2], Number(m[1]));
   } catch {
@@ -91,14 +91,15 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
   const body: Record<string, any> = method === 'GET' ? {} : await req.json().catch(() => ({}));
 
   const cookies = auth.readCookies(req);
-  let people: Row[];
+  const open = async () => [await store.list('People'), await store.list('Mosed')] as const;
+  let people: Row[], mosedRows: Row[];
   try {
-    people = await store.list('People');
+    [people, mosedRows] = await open();
   } catch (e) {
-    // A brand-new Sheet has no tabs yet: create them, then carry on.
+    // A brand-new Sheet has no tabs yet, and an older one may still use a tab's old name: put that right, then carry on.
     if (!store.init) throw e;
     await store.init();
-    people = await store.list('People');
+    [people, mosedRows] = await open();
   }
   const sessionId = await auth.verify(env.SESSION_SECRET, 's', cookies.mos_s, now.getTime());
   const deviceId = await auth.verify(env.SESSION_SECRET, 'd', cookies.mos_d, now.getTime());
@@ -108,15 +109,14 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     auth.cookie('mos_s', await auth.sign(env.SESSION_SECRET, 's', id, auth.SESSION_DAYS, now.getTime()), auth.SESSION_DAYS, secure),
     auth.cookie('mos_d', await auth.sign(env.SESSION_SECRET, 'd', id, auth.DEVICE_DAYS, now.getTime()), auth.DEVICE_DAYS, secure),
   ];
-  const mosadRows = await store.list('Mosad');
-  const mosad = Object.fromEntries(MOSAD_KEYS.map((k) => [k, mosadRows.find((r) => r.id === k)?.value || '']));
-  const setMosad = async (patch: Record<string, unknown>) => {
-    for (const k of MOSAD_KEYS) {
+  const mosed = Object.fromEntries(MOSED_KEYS.map((k) => [k, mosedRows.find((r) => r.id === k)?.value || '']));
+  const setMosed = async (patch: Record<string, unknown>) => {
+    for (const k of MOSED_KEYS) {
       if (typeof patch[k] !== 'string') continue;
       if (k === 'logo' && patch[k] && (!/^data:image\/(png|jpeg|webp);base64,/.test(patch[k] as string) || (patch[k] as string).length > 45000)) throw bad('The logo must be a small PNG, JPEG or WebP picture.');
       if (k === 'color' && patch[k] && !/^#[0-9a-fA-F]{6}$/.test(patch[k] as string)) throw bad('The colour must be a code like #4A0F2B.');
-      if (mosadRows.some((r) => r.id === k)) await store.update('Mosad', k, { value: patch[k] as string });
-      else await store.insert('Mosad', { id: k, value: patch[k] as string });
+      if (mosedRows.some((r) => r.id === k)) await store.update('Mosed', k, { value: patch[k] as string });
+      else await store.insert('Mosed', { id: k, value: patch[k] as string });
     }
   };
 
@@ -124,16 +124,16 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
   if (method === 'GET' && path === '/status') {
     return json({
       needsSetup: people.length === 0, signedIn: !!me, rememberedName: remembered?.name || null,
-      mosad: { name: mosad.name, logo: mosad.logo, color: mosad.color },
+      mosed: { name: mosed.name, logo: mosed.logo, color: mosed.color },
     });
   }
 
   if (method === 'POST' && path === '/bootstrap') {
-    if (people.length) throw bad('This mosad is already set up.', 409);
+    if (people.length) throw bad('This Mosed is already set up.', 409);
     if (!env.SETUP_TOKEN || body.token !== env.SETUP_TOKEN) throw bad('That setup link is not valid.', 403);
-    if (!body.name?.trim() || !body.mosadName?.trim()) throw bad('Your name and the name of the mosad are both needed.');
+    if (!body.name?.trim() || !body.mosedName?.trim()) throw bad('Your name and the name of the Mosed are both needed.');
     if (!auth.validPin(body.pin)) throw bad('Choose a PIN of 4 to 8 digits.');
-    await setMosad({ name: body.mosadName.trim(), color: body.color || '#4A0F2B', logo: body.logo || '' });
+    await setMosed({ name: body.mosedName.trim(), color: body.color || '#4A0F2B', logo: body.logo || '' });
     const director = await store.insert('People', {
       name: body.name.trim(), kind: 'staff', email: String(body.email || ''), director: 'yes', active: 'yes', pin_hash: await auth.hashPin(body.pin), pin_fails: '0',
     });
@@ -180,7 +180,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     const roles = await store.list('Roles');
     const holder = new Map(roles.map((r) => [r.id, r.holder_id]));
     return json({
-      me: publicRow('People', me), director, mosad, today,
+      me: publicRow('People', me), director, mosed, today,
       calendar: { year: current.year, quarter: current.quarter, quarters: quartersOf(current.year, overrides) },
       values: await store.list('Values'), plans: await store.list('Plans'),
       departments: await store.list('Departments'),
@@ -192,9 +192,9 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     });
   }
 
-  if (method === 'PUT' && path === '/mosad') {
+  if (method === 'PUT' && path === '/mosed') {
     needDirector();
-    await setMosad(body);
+    await setMosed(body);
     return json({ ok: true });
   }
 
@@ -227,7 +227,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     if (method === 'PATCH' && seg.length === 2) {
       const f = personFields(body);
       const directorsLeft = people.filter((x) => yes(x.director) && yes(x.active) && x.id !== p.id).length;
-      if ((f.director === 'no' || f.active === 'no') && yes(p.director) && directorsLeft === 0) throw bad('A mosad needs at least one director.');
+      if ((f.director === 'no' || f.active === 'no') && yes(p.director) && directorsLeft === 0) throw bad('A Mosed needs at least one director.');
       return json({ person: publicRow('People', await store.update('People', p.id, f)) });
     }
   }

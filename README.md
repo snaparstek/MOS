@@ -1,10 +1,10 @@
-# MOS — Mosad Operating System
+# MOS — Mosed Operating System
 
 One place for a Chabad house's mission, every piece of work, who owns it, and the meetings that keep it on track.
 
 - **Data** lives in two Google Sheets: the main Sheet, and a separate Sheet for the community database. Only the app writes to them.
 - **Code** lives in this repository. The front-end is React; the server is one small API that runs on Cloudflare Pages Functions.
-- **One copy per mosad.** Each mosad gets its own deployment of this repository and its own two Sheets. See [SETUP.md](SETUP.md).
+- **One copy per Mosed.** Each Mosed gets its own deployment of this repository and its own two Sheets. See [SETUP.md](SETUP.md).
 
 No data and no secrets are kept in this repository.
 

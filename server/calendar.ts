@@ -36,7 +36,7 @@ export interface Quarter { year: number; quarter: 1 | 2 | 3 | 4; start: string; 
 
 // Default boundaries. Each quarter opens the day after a big event closes.
 // Quarter 1 opens after Gimmel Tammuz, Quarter 2 after Tishrei, Quarter 3 after Yud Shevat, Quarter 4 after Pesach.
-// A mosad's "year" is numbered by the Hebrew year in which most of it falls: Quarter 1 of 5787 opens on 4 Tammuz 5786.
+// A Mosed's "year" is numbered by the Hebrew year in which most of it falls: Quarter 1 of 5787 opens on 4 Tammuz 5786.
 const DEFAULT_STARTS: Array<[1 | 2 | 3 | 4, number, string, number]> = [
   [1, -1, 'Tamuz', 4],
   [2, 0, 'Tishri', 24],
@@ -46,7 +46,7 @@ const DEFAULT_STARTS: Array<[1 | 2 | 3 | 4, number, string, number]> = [
 
 const addDays = (d: string, n: number) => iso(new Date(noon(d).getTime() + n * 86400000));
 
-/** The four quarters of a mosad year. `overrides` are dates set at the annual summit, keyed q1_start..q4_start. */
+/** The four quarters of a Mosed year. `overrides` are dates set at the annual summit, keyed q1_start..q4_start. */
 export function quartersOf(year: number, overrides: Record<string, string> = {}): Quarter[] {
   const starts = DEFAULT_STARTS.map(([q, dy, m, d]) => overrides[`q${q}_start`] || fromHebrew(year + dy, m, d));
   const nextStart = overrides.next_q1_start || fromHebrew(year, 'Tamuz', 4);

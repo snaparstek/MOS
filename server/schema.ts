@@ -16,7 +16,7 @@ const t = (columns: string, sheet: Tab['sheet'] = MAIN): Tab => ({ sheet, column
 
 export const TABS = {
   // id = setting name: name, logo, color, vision, mission, slogan, pitch
-  Mosad: t('value'),
+  Mosed: t('value'),
   Values: t('text order'),
   Plans: t('horizon text year_added'),
   Departments: t('name owner_id color'),
@@ -60,3 +60,6 @@ export const SECRET_COLUMNS: Partial<Record<TabName, string[]>> = {
 
 export const yes = (v: string | undefined) => v === 'yes';
 export const yn = (b: boolean) => (b ? 'yes' : 'no');
+
+/** Tabs that used to have another name. A Sheet that still uses the old one is renamed the next time the app opens it. */
+export const OLD_TAB_NAMES: Record<string, TabName> = { Mosad: 'Mosed' };

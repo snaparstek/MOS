@@ -1,10 +1,10 @@
-# Setting up MOS for a mosad
+# Setting up MOS for a Mosed
 
 Three accounts are involved: Google (the Sheets), Cloudflare (hosting) and GitHub (this code). Allow about 30 minutes.
 
 ## 1. Make the two Sheets
 
-1. In Google Drive, create two blank Google Sheets. Name them, for example, `MOS – <mosad>` and `MOS community – <mosad>`.
+1. In Google Drive, create two blank Google Sheets. Name them, for example, `MOS – <Mosed>` and `MOS community – <Mosed>`.
 2. Copy each Sheet's ID. It is the long code in the address between `/d/` and `/edit`.
 
 Leave both Sheets empty. The app creates every tab and header itself the first time it opens.
@@ -37,10 +37,10 @@ The app signs in to Google as a "service account": an identity that belongs to t
 
 4. Deploy (or redeploy, if the first deploy ran before the secrets were added).
 
-## 4. Set the mosad up
+## 4. Set the Mosed up
 
 1. Open `https://<your-site>/#/setup/<SETUP_TOKEN>`.
-2. Enter the mosad's name, logo and main colour, your own name and a PIN. You become the first director.
+2. Enter the Mosed's name, logo and main colour, your own name and a PIN. You become the first director.
 3. Leave "Start with a typical Chabad house's departments, roles and yearly items" ticked to begin from the starter set.
 
 The setup link works only once. After that, add each person under **People and roles** and send them the sign-in link the app gives you.

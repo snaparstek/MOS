@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 
-/** The MOS colours. A mosad that has not set its own main colour gets these. */
+/** The MOS colours. A Mosed that has not set its own main colour gets these. */
 export const MOS_COLOR = '#4A0F2B';
 const MOS_TINT = '#FBE6EC';
 const MOS_BLUSH = '#FFB8C9';
@@ -27,7 +27,7 @@ export function MosMark({ size = 40 }: { size?: number }) {
   );
 }
 
-/** The mosad's own logo, or the MOS mark until it has one. */
+/** The Mosed's own logo, or the MOS mark until it has one. */
 export function Logo({ src, size = 40 }: { src?: string; size?: number }) {
   return src ? <img src={src} alt="" style={{ width: size, height: size, borderRadius: 8, objectFit: 'contain', flex: 'none' }} /> : <MosMark size={size} />;
 }

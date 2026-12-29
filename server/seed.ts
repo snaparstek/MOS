@@ -1,5 +1,5 @@
 // The starter set: a typical Chabad house's departments, roles and yearly items.
-// It is loaded once at setup, all held by the first director, and then edited to fit the mosad.
+// It is loaded once at setup, all held by the first director, and then edited to fit the Mosed.
 
 import type { Store } from './store';
 import { keyDateIn } from './api';

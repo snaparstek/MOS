@@ -49,15 +49,15 @@ export function LogoPicker({ value, onChange }: { value: string; onChange: (v: s
 
 export function Settings() {
   const { snap, reload } = useSnap();
-  const [f, setF] = useState({ name: snap.mosad.name, logo: snap.mosad.logo, color: snap.mosad.color || MOS_COLOR });
+  const [f, setF] = useState({ name: snap.mosed.name, logo: snap.mosed.logo, color: snap.mosed.color || MOS_COLOR });
   const [saved, setSaved] = useState(false);
   const { busy, error, run } = useAction();
-  const save = () => run(async () => { await api('PUT', '/mosad', f); await reload(); setSaved(true); });
+  const save = () => run(async () => { await api('PUT', '/mosed', f); await reload(); setSaved(true); });
   return (
     <>
       <div className="head"><div><h1>Settings</h1><span className="muted">Directors only</span></div></div>
       <div className="card col" style={{ maxWidth: 640, ...accentVars(f.color) }}>
-        <h2>Your mosad</h2>
+        <h2>Your Mosed</h2>
         <label className="field"><span>Name</span><input value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setSaved(false); }} /></label>
         <LogoPicker value={f.logo} onChange={(logo) => { setF({ ...f, logo }); setSaved(false); }} />
         <ColourPicker value={f.color} onChange={(color) => { setF({ ...f, color }); setSaved(false); }} />

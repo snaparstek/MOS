@@ -95,7 +95,7 @@ export function People() {
           </form>
         )}
       </section>
-      <div className="card muted">Visual structures (the flow chart of seats), drag and drop, performance metrics and hiring arrive with the People part of the build.</div>
+      <div className="card muted">Visual structures (the flow chart of seats), drag and drop, alignment and hiring arrive with the People part of the build.</div>
     </>
   );
 }

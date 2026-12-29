@@ -18,7 +18,7 @@ No data and no secrets are kept in this repository.
 | Weekly meeting, tasks, issues | Next |
 | Quarterly meeting, annual summit, plans, dream board | Later |
 | Community advancement: the community database, touches, levels, charts | Later |
-| Visual structures (the flow chart of seats), performance metrics, hiring, Systems library | Later |
+| Visual structures (the flow chart of seats), alignment, hiring, Systems library | Later |
 
 ## Layout
 

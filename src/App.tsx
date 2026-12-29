@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, type Snapshot, type Status } from './api';
 import { Board } from './pages/Board';
-import { Registry } from './pages/Registry';
+import { Dashboard } from './pages/Dashboard';
 import { People } from './pages/People';
 import { Year } from './pages/Year';
 import { Settings, ColourPicker, LogoPicker } from './pages/Settings';
@@ -97,7 +97,7 @@ function SignIn({ status, onDone }: { status: Status; onDone: () => void }) {
 }
 
 const PAGES: Array<[path: string, label: string, directorOnly?: boolean]> = [
-  ['/board', 'My board'], ['/registry', 'Registry'], ['/year', 'Year'], ['/people', 'People and roles'], ['/settings', 'Settings', true],
+  ['/board', 'My board'], ['/dashboard', 'Dashboard'], ['/year', 'Year'], ['/people', 'People and roles'], ['/settings', 'Settings', true],
 ];
 
 function Shell({ hash, children }: { hash: string; children: ReactNode }) {
@@ -154,7 +154,7 @@ export function App() {
   return (
     <SnapCtx.Provider value={{ snap, reload }}>
       <Shell hash={hash}>
-        {page === 'registry' ? <Registry /> : page === 'year' ? <Year /> : page === 'people' ? <People /> : page === 'settings' && snap.director ? <Settings /> : <Board />}
+        {page === 'dashboard' || page === 'registry' ? <Dashboard /> : page === 'year' ? <Year /> : page === 'people' ? <People /> : page === 'settings' && snap.director ? <Settings /> : <Board />}
       </Shell>
     </SnapCtx.Provider>
   );

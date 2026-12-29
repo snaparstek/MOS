@@ -13,12 +13,12 @@ No data and no secrets are kept in this repository.
 | Part | Status |
 | --- | --- |
 | Foundation: data layer, sign-in, setup, settings | Built |
-| Registry, item window, key dates and quarters, Year | Built |
+| Dashboard, item window, key dates and quarters, Year | Built |
 | People, departments and roles (list view) | Built |
 | Weekly meeting, tasks, issues | Next |
 | Quarterly meeting, annual summit, plans, dream board | Later |
-| Community database, touches, levels, charts | Later |
-| Accountability flow chart, batteries, hiring, Systems library | Later |
+| Community advancement: the community database, touches, levels, charts | Later |
+| Visual structures (the flow chart of seats), performance metrics, hiring, Systems library | Later |
 
 ## Layout
 
@@ -53,5 +53,5 @@ npm run build    # type-check and build the front-end into dist/
 - Annual, monthly and one-time items carry one number per quarter. Weekly and daily projects carry none.
 - A key date is a civil date or a Hebrew date that returns each year. It sets the item's live quarter; an annual item is planned the quarter before.
 - Quarter 1 opens after Gimmel Tammuz, Quarter 2 after Tishrei, Quarter 3 after Yud Shevat, Quarter 4 after Pesach.
-- Only directors change the registry, roles, departments, people and settings.
+- Only directors change the dashboard, roles, departments, people and settings.
 - Sign-in is a one-time link that expires in 7 days, then a personal PIN on a remembered phone. Five wrong PINs lock the person for 15 minutes.

@@ -6,7 +6,7 @@ import { ItemTags, carriesGoal, lookups, planningQuarter } from './shared';
 const TYPES = ['Project', 'Infrastructure', 'Product', 'Campaign', 'System'];
 const CADENCES = ['Daily', 'Weekly', 'Monthly', 'Annual', 'One-time'];
 
-export function Registry() {
+export function Dashboard() {
   const { snap } = useSnap();
   const L = lookups(snap);
   const q = snap.calendar.quarter;
@@ -24,7 +24,7 @@ export function Registry() {
   return (
     <>
       <div className="head">
-        <div><h1>Registry</h1><span className="muted">{snap.items.length} items · {snap.items.filter((i) => i.active === 'yes').length} active · Quarter {q} priorities at the top</span></div>
+        <div><h1>Dashboard</h1><span className="muted">{snap.items.length} items · {snap.items.filter((i) => i.active === 'yes').length} active · Quarter {q} priorities at the top</span></div>
         {snap.director && <button className="btn primary" onClick={() => setOpen('new')}>New item</button>}
       </div>
       <div className="row" role="group" aria-label="Filters">
@@ -121,7 +121,7 @@ function ItemWindow({ item, onClose }: { item?: Row; onClose: () => void }) {
             {item?.key_date && <span className="small muted">{keyDateText(item)}{item.live_quarter ? ` · live in Quarter ${item.live_quarter}` : ''}{item.cadence === 'Annual' && item.live_quarter ? `, planned in Quarter ${planningQuarter(Number(item.live_quarter))}` : ''}</span>}
           </div>
           <label className="field"><span>Mission doc link</span><input type="url" value={f.mission_doc} disabled={!can} onChange={(e) => setF({ ...f, mission_doc: e.target.value })} /></label>
-          <label className="row"><input type="checkbox" checked={f.active} disabled={!can} onChange={(e) => setF({ ...f, active: e.target.checked })} style={{ width: 18, height: 18 }} /><span>Active · an inactive item stays in the registry but is not raised at meetings</span></label>
+          <label className="row"><input type="checkbox" checked={f.active} disabled={!can} onChange={(e) => setF({ ...f, active: e.target.checked })} style={{ width: 18, height: 18 }} /><span>Active · an inactive item stays in the dashboard but is not raised at meetings</span></label>
         </section>
 
         {item && can && carriesGoal(item) && (

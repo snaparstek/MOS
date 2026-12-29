@@ -117,8 +117,8 @@ describe('setup and sign-in', () => {
   });
 });
 
-describe('registry rules', () => {
-  it('lets only directors change the registry', async () => {
+describe('dashboard rules', () => {
+  it('lets only directors change the dashboard', async () => {
     const { store, director } = await setUp();
     const token = (await director('POST', '/people', { name: 'Rivky' })).body.link.split('/join/')[1];
     const rivky = client(store);

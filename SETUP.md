@@ -40,7 +40,7 @@ The app signs in to Google as a "service account": an identity that belongs to t
 
 ## 4. Set the Mosed up
 
-1. Open `https://<your-site>/#/setup/<SETUP_TOKEN>`.
+1. Open `https://<your-site>/#/setup/<SETUP_TOKEN>`, or open the site, choose **Get started** and type the code there.
 2. Enter the Mosed's name, logo and main color, your own name and a PIN. You become the first director.
 3. Leave "Start with a typical Chabad House" ticked to begin from the starter set.
 

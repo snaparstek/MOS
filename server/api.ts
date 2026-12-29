@@ -132,7 +132,9 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
 
   if (method === 'POST' && path === '/bootstrap') {
     if (people.length) throw bad('This Mosed is already set up.', 409);
-    if (!env.SETUP_TOKEN || body.token !== env.SETUP_TOKEN) throw bad('This setup link isn’t valid.', 403);
+    const code = (env.SETUP_TOKEN || '').trim(); // a stray space or line break pasted into the setting does not count
+    if (!code) throw bad('This site has no setup code yet. Add SETUP_TOKEN to its settings, then deploy again.', 403);
+    if (String(body.token || '').trim() !== code) throw bad('That setup code isn’t right.', 403);
     if (!body.name?.trim() || !body.mosedName?.trim()) throw bad('Enter your name and the name of your Mosed.');
     if (!auth.validPin(body.pin)) throw bad('Choose a PIN of 4 to 8 digits.');
     await setMosed({ name: body.mosedName.trim(), color: body.color || '#4A0F2B', logo: body.logo || '' });

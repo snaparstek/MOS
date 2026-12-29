@@ -46,10 +46,27 @@ export function PinField({ value, onChange, label, isNew, id = 'pin' }: { value:
   );
 }
 
+const DRAFT = 'mos-setup';
+function readDraft(): object {
+  try { return JSON.parse(sessionStorage.getItem(DRAFT) || '{}'); } catch { return {}; }
+}
+
 function Setup({ token, onDone }: { token: string; onDone: () => void }) {
-  const [f, setF] = useState({ mosedName: '', name: '', pin: '', color: MOS_COLOR, logo: '', starterSet: true });
+  const [f, setF] = useState(() => ({ mosedName: '', name: '', color: MOS_COLOR, logo: '', starterSet: true, ...readDraft(), pin: '' }));
+  const [code, setCode] = useState(token);
+  const [askCode, setAskCode] = useState(!token);
   const { busy, error, run } = useAction();
-  const submit = (e: FormEvent) => { e.preventDefault(); run(async () => { await api('POST', '/bootstrap', { ...f, token }); location.hash = '/board'; onDone(); }); };
+  useEffect(() => { if (token) setCode(token); }, [token]);
+  // What is typed here survives a refresh in this tab. The PIN is never kept.
+  useEffect(() => { try { sessionStorage.setItem(DRAFT, JSON.stringify({ ...f, pin: undefined })); } catch { /* private window */ } }, [f]);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      try { await api('POST', '/bootstrap', { ...f, token: code }); } catch (x) { if ((x as { status?: number }).status === 403) setAskCode(true); throw x; }
+      try { sessionStorage.removeItem(DRAFT); } catch { /* private window */ }
+      location.hash = '/board'; onDone();
+    });
+  };
   return (
     <div className="center" style={accentVars(f.color)}>
       <form className="card" style={{ gap: 18 }} onSubmit={submit}>
@@ -68,6 +85,7 @@ function Setup({ token, onDone }: { token: string; onDone: () => void }) {
             </details>
           </div>
         </div>
+        {askCode && <label className="field"><span>Setup code</span><input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} required /><span className="hint">The SETUP_TOKEN saved in this site’s Cloudflare settings.</span></label>}
         {error && <div className="err" role="alert">{error}</div>}
         <button className="btn primary" style={{ minHeight: 46, fontSize: 15 }} disabled={busy}>{busy ? 'Setting up…' : 'Finish setup'}</button>
       </form>
@@ -140,6 +158,10 @@ function Shell({ hash, children }: { hash: string; children: ReactNode }) {
   );
 }
 
+function unescapeCode(s: string) {
+  try { return decodeURIComponent(s).trim(); } catch { return s.trim(); }
+}
+
 export function App() {
   const hash = useHash();
   const [status, setStatus] = useState<Status | null>(null);
@@ -164,7 +186,8 @@ export function App() {
   if (!status) return <div className="center muted">Loading…</div>;
 
   const [, page, arg] = hash.split('/');
-  if (status.needsSetup) return page === 'setup' && arg ? <Setup token={arg} onDone={reload} /> : <div className="center"><div className="card"><MosMark size={48} /><h1>Welcome to MOS</h1><p style={{ margin: 0 }}>Open your setup link to get started.</p></div></div>;
+  // Everything after /setup/ is the code, whatever characters it holds. The browser may have escaped some of them.
+  if (status.needsSetup) return page === 'setup' ? <Setup token={unescapeCode(hash.replace(/^\/setup\/?/, ''))} onDone={reload} /> : <div className="center"><div className="card"><MosMark size={48} /><h1>Welcome to MOS</h1><p style={{ margin: 0 }}>Let’s get your Mosed up and running.</p><a className="btn primary" href="#/setup" style={{ textDecoration: 'none' }}>Get started</a></div></div>;
   if (page === 'join' && arg && !status.signedIn) return <Join token={arg} status={status} onDone={reload} />;
   if (!snap) return <SignIn status={status} onDone={reload} />;
 

@@ -100,6 +100,14 @@ describe('setup and sign-in', () => {
     const late = new Date(NOW.getTime() + 8 * 86400000);
     expect((await client(store)('POST', '/join', { token, pin: '5555' }, { at: late })).status).toBe(403);
   });
+  it('takes the setup code with stray spaces around it, and says so when none has been set', async () => {
+    const call = (SETUP_TOKEN: string, token: string) => handle(new Request('https://mos.test/api/bootstrap', { method: 'POST', headers: { 'x-mos': '1' }, body: JSON.stringify({ token, mosedName: 'X', name: 'Y', pin: '1111', starterSet: false }) }), { ...env, SETUP_TOKEN }, new MemoryStore(), NOW);
+    expect((await call('my code/1% \n', ' my code/1%')).status).toBe(200);
+    expect((await call('my code', 'My code')).status).toBe(403);
+    const none = await call('', '');
+    expect(none.status).toBe(403);
+    expect(((await none.json()) as any).error).toContain('no setup code');
+  });
   it('asks a remembered phone for the PIN, and locks after five wrong tries', async () => {
     const { director } = await setUp();
     await director('POST', '/logout', {});

@@ -22,7 +22,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .grow { flex: 1; min-width: 0; }
 
 .btn { min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1.5px solid var(--accent-text); background: var(--surface); color: var(--accent-text); font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary, a.btn.primary:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.quiet { border-color: var(--line2); color: var(--ink); font-weight: 500; }
 .btn.danger { border-color: var(--off); color: var(--off); }
 .btn:disabled { opacity: .5; cursor: default; }

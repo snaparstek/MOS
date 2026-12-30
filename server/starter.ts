@@ -1,7 +1,7 @@
 // The starter set: a typical Chabad House's departments, roles and projects.
 // It is loaded once at setup, all held by the first director, and then edited to fit the Mosed.
 
-export type StarterItem = [name: string, type: string, cadence: string, keyDate?: string];
+export type StarterItem = [name: string, type: string, rhythm: string, keyDate?: string];
 export type StarterRole = [role: string, items: StarterItem[]];
 
 export const STARTER: Array<[department: string, color: string, roles: StarterRole[]]> = [

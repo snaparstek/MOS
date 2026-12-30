@@ -17,7 +17,7 @@ const t = (columns: string, sheet: Tab['sheet'] = MAIN): Tab => ({ sheet, column
 export const TABS = {
   // id = setting name: name, logo, color, vision, mission, slogan, pitch
   Mosed: t('value'),
-  // id = the term's key in terms.ts. Holds only the terms this Mosed has reworded.
+  // id = the term's key in terms.ts, or "<key>.example" for its example. Holds only what this Mosed has reworded.
   Definitions: t('text'),
   Values: t('text order'),
   Plans: t('horizon text year_added'),
@@ -28,7 +28,7 @@ export const TABS = {
   // A role is a set of similar ownerships. reports_to is another role, or empty for a role directly under its department.
   Roles: t('name department_id reports_to holder_id temporary position_id'),
   // An item has no owner column: its owner is whoever holds its role.
-  Items: t('name year copied_from type cadence department_id role_id active live_quarter key_date mission_doc'),
+  Items: t('name year copied_from type rhythm department_id role_id active live_quarter key_date mission_doc'),
   Goals: t('item_id year quarter target counts kind priority'),
   TemplateTasks: t('item_id title usual_owner_id offset_days'),
   Tasks: t('title item_id owner_id source due_meeting start done times_missed personal day accepted created'),
@@ -54,7 +54,7 @@ export const TABS = {
 export type TabName = keyof typeof TABS;
 
 export const ITEM_TYPES = ['Project', 'Infrastructure', 'Product', 'Campaign', 'System'] as const;
-export const CADENCES = ['Daily', 'Weekly', 'Monthly', 'Annual', 'One-time'] as const;
+export const RHYTHMS = ['Daily', 'Weekly', 'Monthly', 'Annual', 'One-time'] as const;
 export const PERSON_KINDS = ['staff', 'volunteer', 'lay leader', 'donor'] as const;
 
 /** Columns that never leave the server. */

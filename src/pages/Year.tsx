@@ -6,7 +6,7 @@ export function Year() {
   const { snap } = useSnap();
   const L = lookups(snap);
   const active = snap.items.filter((i) => i.active === 'yes');
-  const allYear = active.filter((i) => ['Weekly', 'Daily', 'Monthly'].includes(i.cadence));
+  const allYear = active.filter((i) => ['Weekly', 'Daily', 'Monthly'].includes(i.rhythm));
   const dated = active.filter((i) => !allYear.includes(i));
   const chip = (i: (typeof active)[number], planned = false) => (
     <div className={`chip${planned ? ' planned' : ''}`} key={i.id + planned}><span className="stripe" style={{ background: L.color(i), minHeight: 18 }} aria-hidden="true" /><span>{i.name}</span></div>
@@ -17,7 +17,7 @@ export function Year() {
       <div className="quarters">
         {snap.calendar.quarters.map((q) => {
           const live = dated.filter((i) => Number(i.live_quarter) === q.quarter);
-          const planned = dated.filter((i) => i.cadence === 'Annual' && i.live_quarter && planningQuarter(Number(i.live_quarter)) === q.quarter);
+          const planned = dated.filter((i) => i.rhythm === 'Annual' && i.live_quarter && planningQuarter(Number(i.live_quarter)) === q.quarter);
           const now = q.quarter === snap.calendar.quarter;
           return (
             <section className="card col" key={q.quarter} style={{ gap: 8, borderColor: now ? 'var(--accent)' : undefined, borderWidth: now ? 2 : 1 }}>
@@ -30,7 +30,7 @@ export function Year() {
           );
         })}
       </div>
-      {allYear.length > 0 && <section className="card row"><strong>All year</strong>{allYear.map((i) => <span className="chip" key={i.id}><span className="stripe" style={{ background: L.color(i), minHeight: 18 }} aria-hidden="true" />{i.name} · {i.cadence.toLowerCase()}</span>)}</section>}
+      {allYear.length > 0 && <section className="card row"><strong>All year</strong>{allYear.map((i) => <span className="chip" key={i.id}><span className="stripe" style={{ background: L.color(i), minHeight: 18 }} aria-hidden="true" />{i.name} · {i.rhythm.toLowerCase()}</span>)}</section>}
       {dated.some((i) => !i.live_quarter) && <div className="note"><strong>Not scheduled yet:</strong> {dated.filter((i) => !i.live_quarter).map((i) => i.name).join(', ')}. Add a key date to place them in a quarter.</div>}
     </>
   );

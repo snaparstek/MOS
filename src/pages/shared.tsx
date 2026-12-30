@@ -13,14 +13,14 @@ export function lookups(snap: Snapshot) {
   };
 }
 
-export const carriesGoal = (item: Row) => !(item.type === 'Project' && (item.cadence === 'Weekly' || item.cadence === 'Daily'));
+export const carriesGoal = (item: Row) => !(item.type === 'Project' && (item.rhythm === 'Weekly' || item.rhythm === 'Daily'));
 export const planningQuarter = (live: number) => (live === 1 ? 4 : live - 1);
 
 export function ItemTags({ item, priority }: { item: Row; priority?: boolean }) {
   return (
     <>
       <span className={`tag ${item.type}`}>{item.type}</span>
-      <span className="tag plain">{item.cadence}</span>
+      <span className="tag plain">{item.rhythm}</span>
       {priority && <span className="tag priority">Priority</span>}
     </>
   );

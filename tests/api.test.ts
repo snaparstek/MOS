@@ -150,7 +150,7 @@ describe('dashboard rules', () => {
     const rivky = client(store);
     await rivky('POST', '/join', { token, pin: '7733' });
     const snap = (await rivky('GET', '/snapshot')).body;
-    expect((await rivky('POST', '/rows/Items', { name: 'X', type: 'Project', cadence: 'Annual', role_id: snap.roles[0].id })).status).toBe(403);
+    expect((await rivky('POST', '/rows/Items', { name: 'X', type: 'Project', rhythm: 'Annual', role_id: snap.roles[0].id })).status).toBe(403);
     expect((await rivky('PUT', '/mosed', { name: 'X' })).status).toBe(403);
     expect((await rivky('POST', '/people', { name: 'Z' })).status).toBe(403);
   });
@@ -159,7 +159,7 @@ describe('dashboard rules', () => {
     let snap = (await director('GET', '/snapshot')).body;
     const role = snap.roles.find((r: any) => r.name === 'Youth events');
     const rivky = (await director('POST', '/people', { name: 'Rivky' })).body.person;
-    const made = await director('POST', '/rows/Items', { name: 'Teen Shabbaton', type: 'Project', cadence: 'Annual', role_id: role.id, key_date: 'H:20 Shevat' });
+    const made = await director('POST', '/rows/Items', { name: 'Teen Shabbaton', type: 'Project', rhythm: 'Annual', role_id: role.id, key_date: 'H:20 Shevat' });
     expect(made.status).toBe(200);
     expect(made.body.row).toMatchObject({ department_id: role.department_id, live_quarter: '3', active: 'yes', year: '5787' });
     // Handing the role to Rivky hands her every item the role carries.
@@ -188,10 +188,10 @@ describe('dashboard rules', () => {
     const { director } = await setUp();
     const snap = (await director('GET', '/snapshot')).body;
     const role = snap.roles[0];
-    expect((await director('POST', '/rows/Items', { name: 'No role', type: 'Project', cadence: 'Annual' })).status).toBe(400);
-    expect((await director('POST', '/rows/Items', { name: 'Bad type', type: 'Party', cadence: 'Annual', role_id: role.id })).status).toBe(400);
-    const weekly = snap.items.find((i: any) => i.cadence === 'Weekly');
-    const annual = snap.items.find((i: any) => i.cadence === 'Annual');
+    expect((await director('POST', '/rows/Items', { name: 'No role', type: 'Project', rhythm: 'Annual' })).status).toBe(400);
+    expect((await director('POST', '/rows/Items', { name: 'Bad type', type: 'Party', rhythm: 'Annual', role_id: role.id })).status).toBe(400);
+    const weekly = snap.items.find((i: any) => i.rhythm === 'Weekly');
+    const annual = snap.items.find((i: any) => i.rhythm === 'Annual');
     expect((await director('POST', '/rows/Goals', { item_id: weekly.id, year: '5787', quarter: '2', target: '10', counts: 'guests' })).status).toBe(400);
     expect((await director('POST', '/rows/Goals', { item_id: annual.id, year: '5787', quarter: '2', target: 'lots', counts: 'guests' })).status).toBe(400);
     expect((await director('POST', '/rows/Goals', { item_id: annual.id, year: '5787', quarter: '2', target: '60', counts: 'guests' })).status).toBe(200);
@@ -249,9 +249,15 @@ describe('dashboard rules', () => {
     expect(await defs(rivky)).toEqual({ owner: 'The one who carries it.' }); // community terms are for directors
     await director('PUT', '/definitions', { texts: { owner: TERMS.owner.text, eichus: '' } });
     expect(await defs()).toEqual({});
+    // Examples are reworded the same way, under "<term>.example".
+    expect((await director('PUT', '/definitions', { texts: { 'project.example': 'Lag BaOmer parade', 'level1.example': 'Dana' } })).status).toBe(200);
+    expect(await defs()).toEqual({ 'project.example': 'Lag BaOmer parade', 'level1.example': 'Dana' });
+    expect(await defs(rivky)).toEqual({ 'project.example': 'Lag BaOmer parade' });
+    expect((await director('PUT', '/definitions', { texts: { 'project.name': 'x' } })).status).toBe(400);
+    expect((await director('PUT', '/definitions', { texts: { 'quarter.example': 'x' } })).status).toBe(400); // the quarters are suggestions, not an example
   });
   it('uses none of the words that belong to EOS', () => {
-    const words = Object.values(TERMS).map((t) => `${t.name} ${t.text}`).join(' ');
+    const words = Object.values(TERMS).map((t) => `${t.name} ${t.text} ${t.example}`).join(' ');
     expect(words).not.toMatch(/\b(seats?|rocks?|scorecard|traction|integrator|visionary|level 10|accountability chart|to-dos?|GWC|LMA|IDS)\b/i);
   });
   it('keeps at least one director', async () => {

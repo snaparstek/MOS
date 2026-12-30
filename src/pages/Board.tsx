@@ -8,7 +8,7 @@ export function Board() {
   const q = snap.calendar.quarter;
   const mine = snap.items.filter((i) => i.owner_id === snap.me.id && i.active === 'yes');
   const live = mine.filter((i) => !i.live_quarter || Number(i.live_quarter) === q);
-  const planning = mine.filter((i) => i.cadence === 'Annual' && i.live_quarter && planningQuarter(Number(i.live_quarter)) === q);
+  const planning = mine.filter((i) => i.rhythm === 'Annual' && i.live_quarter && planningQuarter(Number(i.live_quarter)) === q);
   const row = (i: (typeof mine)[number], note?: string) => {
     const goal = L.goalOf(i.id);
     return (

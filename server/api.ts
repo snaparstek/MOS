@@ -1,12 +1,12 @@
 // The whole server API, free of any hosting framework: handle(request, env, store) -> Response.
 // Cloudflare calls it from functions/api/[[path]].ts; tests and local development call it directly.
 
-import { CADENCES, ITEM_TYPES, PERSON_KINDS, SECRET_COLUMNS, TABS, yes, yn, type Row, type TabName } from './schema';
+import { RHYTHMS, ITEM_TYPES, PERSON_KINDS, SECRET_COLUMNS, TABS, yes, yn, type Row, type TabName } from './schema';
 import { find, type Store } from './store';
 import * as auth from './auth';
 import { fromHebrew, hebrewYear, quarterOn, quartersOf, todayIn } from './calendar';
 import { seedStarterSet } from './seed';
-import { TERMS, isTerm } from './terms';
+import { wording } from './terms';
 
 export interface Env {
   MAIN_SHEET_ID: string;
@@ -40,7 +40,7 @@ const DIRECTOR_TABS: Partial<Record<TabName, string[]>> = {
   Departments: ['name', 'owner_id', 'color'],
   Positions: ['name', 'holder_id'],
   Roles: ['name', 'department_id', 'reports_to', 'holder_id', 'temporary', 'position_id'],
-  Items: ['name', 'type', 'cadence', 'department_id', 'role_id', 'active', 'live_quarter', 'key_date', 'mission_doc'],
+  Items: ['name', 'type', 'rhythm', 'department_id', 'role_id', 'active', 'live_quarter', 'key_date', 'mission_doc'],
   Goals: ['item_id', 'year', 'quarter', 'target', 'counts', 'kind', 'priority'],
   Values: ['text', 'order'],
   Plans: ['horizon', 'text', 'year_added'],
@@ -198,7 +198,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
       departments: await store.list('Departments'),
       people: people.filter((p) => yes(p.active)).map((p) => ({ ...publicRow('People', p), has_pin: yn(!!p.pin_hash), invited: yn(!!p.invite_hash && Number(p.invite_expires) > now.getTime()) })),
       roles, positions,
-      definitions: Object.fromEntries(reworded.filter((r) => isTerm(r.id) && (director || !TERMS[r.id].directorsOnly)).map((r) => [r.id, r.text])),
+      definitions: Object.fromEntries(reworded.filter((r) => { const w = wording(r.id); return w && (director || !w.term.directorsOnly); }).map((r) => [r.id, r.text])),
       // The owner of an item is whoever holds its role.
       items: (await store.list('Items')).map((i) => ({ ...i, owner_id: holder.get(i.role_id) || '', key_date_civil: keyDateIn(Number(i.year) || current.year, i.key_date) || '' })),
       goals: await store.list('Goals'),
@@ -216,13 +216,14 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     needDirector();
     const [kept] = await readTabs('Definitions');
     const texts = Object.entries((body.texts || {}) as Record<string, unknown>).map(([id, text]) => {
-      if (!isTerm(id)) throw bad('No such term.');
-      if (typeof text !== 'string' || text.length > 400) throw bad(`Keep the definition of ${TERMS[id].name} under 400 characters.`);
+      const w = wording(id);
+      if (!w) throw bad('No such term.');
+      if (typeof text !== 'string' || text.length > 400) throw bad(`Keep the ${w.label} under 400 characters.`);
       return [id, text.trim()] as const;
     });
     for (const [id, text] of texts) {
       const had = kept.some((r) => r.id === id);
-      if (!text || text === TERMS[id].text) { if (had) await store.remove('Definitions', id); }
+      if (!text || text === wording(id)!.original) { if (had) await store.remove('Definitions', id); }
       else if (had) await store.update('Definitions', id, { text });
       else await store.insert('Definitions', { id, text });
     }
@@ -386,7 +387,7 @@ async function validate(store: Store, tab: TabName, row: Row, selfId?: string) {
   if (tab === 'Items') {
     if (!row.name) throw bad('An item needs a name.');
     if (!ITEM_TYPES.includes(row.type as any)) throw bad('Choose the type of item.');
-    if (!CADENCES.includes(row.cadence as any)) throw bad('Choose how often the item runs.');
+    if (!RHYTHMS.includes(row.rhythm as any)) throw bad('Choose how often the item runs.');
     const role = (await store.list('Roles')).find((r) => r.id === row.role_id);
     if (!role) throw bad('Choose a role for this item.');
     row.department_id = role.department_id; // an item sits in its role's department
@@ -402,6 +403,6 @@ async function validate(store: Store, tab: TabName, row: Row, selfId?: string) {
 }
 
 /** Annual, monthly and one-time items carry a goal number. Weekly and daily projects run through their tasks. */
-export const goalEligible = (item: Row) => !(item.type === 'Project' && (item.cadence === 'Weekly' || item.cadence === 'Daily'));
+export const goalEligible = (item: Row) => !(item.type === 'Project' && (item.rhythm === 'Weekly' || item.rhythm === 'Daily'));
 
 export { hebrewYear };

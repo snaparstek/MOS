@@ -4,7 +4,7 @@ import { useAction, useSnap } from '../App';
 import { ItemTags, carriesGoal, lookups, planningQuarter } from './shared';
 
 const TYPES = ['Project', 'Infrastructure', 'Product', 'Campaign', 'System'];
-const CADENCES = ['Daily', 'Weekly', 'Monthly', 'Annual', 'One-time'];
+const RHYTHMS = ['Daily', 'Weekly', 'Monthly', 'Annual', 'One-time'];
 
 export function Dashboard() {
   const { snap } = useSnap();
@@ -15,7 +15,7 @@ export function Dashboard() {
 
   const shown = snap.items
     .filter((i) => f.inactive || i.active === 'yes')
-    .filter((i) => !f.quarter || !i.live_quarter || Number(i.live_quarter) === q || (i.cadence === 'Annual' && planningQuarter(Number(i.live_quarter)) === q))
+    .filter((i) => !f.quarter || !i.live_quarter || Number(i.live_quarter) === q || (i.rhythm === 'Annual' && planningQuarter(Number(i.live_quarter)) === q))
     .filter((i) => (!f.type || i.type === f.type) && (!f.dept || i.department_id === f.dept) && (!f.owner || i.owner_id === f.owner))
     .map((i) => ({ i, goal: L.goalOf(i.id) }))
     .sort((a, b) => Number(b.goal?.priority === 'yes') - Number(a.goal?.priority === 'yes') || a.i.name.localeCompare(b.i.name));
@@ -61,7 +61,7 @@ function ItemWindow({ item, onClose }: { item?: Row; onClose: () => void }) {
   const can = snap.director;
   const heb = /^H:(\d+) (.+)$/.exec(item?.key_date || '');
   const [f, setF] = useState({
-    name: item?.name || '', type: item?.type || 'Project', cadence: item?.cadence || 'Annual', role_id: item?.role_id || '',
+    name: item?.name || '', type: item?.type || 'Project', rhythm: item?.rhythm || 'Annual', role_id: item?.role_id || '',
     active: item ? item.active === 'yes' : true, mission_doc: item?.mission_doc || '',
     dateKind: !item?.key_date ? 'none' : heb ? 'hebrew' : 'civil', hDay: heb?.[1] || '1', hMonth: heb?.[2] || 'Tishri', cDate: heb ? '' : item?.key_date || '',
   });
@@ -75,7 +75,7 @@ function ItemWindow({ item, onClose }: { item?: Row; onClose: () => void }) {
 
   const save = () => run(async () => {
     const key_date = f.dateKind === 'hebrew' ? `H:${f.hDay} ${f.hMonth}` : f.dateKind === 'civil' ? f.cDate : '';
-    const body = { name: f.name, type: f.type, cadence: f.cadence, role_id: f.role_id, active: f.active, mission_doc: f.mission_doc, key_date };
+    const body = { name: f.name, type: f.type, rhythm: f.rhythm, role_id: f.role_id, active: f.active, mission_doc: f.mission_doc, key_date };
     const saved = await api(item ? 'PATCH' : 'POST', item ? `/rows/Items/${item.id}` : '/rows/Items', body);
     if (item && carriesGoal(saved.row) && g.target.trim()) {
       const gb = { item_id: item.id, year: String(snap.calendar.year), quarter: String(snap.calendar.quarter), target: g.target, counts: g.counts, kind: Number(saved.row.live_quarter) === snap.calendar.quarter || !saved.row.live_quarter ? 'live' : 'planning', priority: g.priority };
@@ -103,7 +103,7 @@ function ItemWindow({ item, onClose }: { item?: Row; onClose: () => void }) {
           <label className="field"><span>Name</span><input value={f.name} disabled={!can} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
           <div className="row">
             <label className="field grow"><span>Type</span><select value={f.type} disabled={!can} onChange={(e) => setF({ ...f, type: e.target.value })}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
-            <label className="field grow"><span>Cadence</span><select value={f.cadence} disabled={!can} onChange={(e) => setF({ ...f, cadence: e.target.value })}>{CADENCES.map((t) => <option key={t}>{t}</option>)}</select></label>
+            <label className="field grow"><span>Rhythm</span><select value={f.rhythm} disabled={!can} onChange={(e) => setF({ ...f, rhythm: e.target.value })}>{RHYTHMS.map((t) => <option key={t}>{t}</option>)}</select></label>
           </div>
           <label className="field"><span>Role</span>
             <select value={f.role_id} disabled={!can} onChange={(e) => setF({ ...f, role_id: e.target.value })}>
@@ -117,7 +117,7 @@ function ItemWindow({ item, onClose }: { item?: Row; onClose: () => void }) {
               {f.dateKind === 'hebrew' && <><input className="input" style={{ width: 70 }} type="number" min={1} max={30} aria-label="Day" value={f.hDay} disabled={!can} onChange={(e) => setF({ ...f, hDay: e.target.value })} /><select className="input" style={{ width: 140 }} aria-label="Month" value={f.hMonth} disabled={!can} onChange={(e) => setF({ ...f, hMonth: e.target.value })}>{HEBREW_MONTHS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></>}
               {f.dateKind === 'civil' && <input className="input" style={{ width: 170 }} type="date" aria-label="Date" value={f.cDate} disabled={!can} onChange={(e) => setF({ ...f, cDate: e.target.value })} />}
             </div>
-            {item?.key_date && <span className="small muted">{keyDateText(item)}{item.live_quarter ? ` · Quarter ${item.live_quarter}` : ''}{item.cadence === 'Annual' && item.live_quarter ? `, planned in Quarter ${planningQuarter(Number(item.live_quarter))}` : ''}</span>}
+            {item?.key_date && <span className="small muted">{keyDateText(item)}{item.live_quarter ? ` · Quarter ${item.live_quarter}` : ''}{item.rhythm === 'Annual' && item.live_quarter ? `, planned in Quarter ${planningQuarter(Number(item.live_quarter))}` : ''}</span>}
           </div>
           <label className="field"><span>Mission document</span><input type="url" placeholder="Paste a link" value={f.mission_doc} disabled={!can} onChange={(e) => setF({ ...f, mission_doc: e.target.value })} /></label>
           <label className="row"><input type="checkbox" checked={f.active} disabled={!can} onChange={(e) => setF({ ...f, active: e.target.checked })} style={{ width: 18, height: 18 }} /><span>Active<br /><span className="hint">Inactive items are kept but don’t come up in meetings.</span></span></label>

@@ -86,7 +86,7 @@ function Setup({ token, onDone }: { token: string; onDone: () => void }) {
             </details>
           </div>
         </div>
-        {askCode && <label className="field"><span>Setup code</span><input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} required /><span className="hint">The SETUP_TOKEN saved in this site’s Cloudflare settings.</span></label>}
+        {askCode && <label className="field"><span>Setup code</span><input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} required /><span className="hint">It’s in your Mosed’s Google Sheet, on the tab named Mosed. You can paste the whole link.</span></label>}
         {error && <div className="err" role="alert">{error}</div>}
         <button className="btn primary" style={{ minHeight: 46, fontSize: 15 }} disabled={busy}>{busy ? 'Setting up…' : 'Finish setup'}</button>
       </form>
@@ -188,7 +188,7 @@ export function App() {
 
   const [, page, arg] = hash.split('/');
   // Everything after /setup/ is the code, whatever characters it holds. The browser may have escaped some of them.
-  if (status.needsSetup) return page === 'setup' ? <Setup token={unescapeCode(hash.replace(/^\/setup\/?/, ''))} onDone={reload} /> : <div className="center"><div className="card"><MosMark size={48} /><h1>Welcome to MOS</h1><p style={{ margin: 0 }}>Let’s get your Mosed up and running.</p><a className="btn primary" href="#/setup" style={{ textDecoration: 'none' }}>Get started</a></div></div>;
+  if (status.needsSetup) return page === 'setup' ? <Setup token={unescapeCode(hash.replace(/^\/setup\/?/, ''))} onDone={reload} /> : <div className="center"><div className="card"><MosMark size={48} /><h1>Welcome to MOS</h1><p style={{ margin: 0 }}>To get your Mosed up and running, open your setup link. It’s in your Mosed’s Google Sheet, on the tab named Mosed.</p><a className="btn" href="#/setup" style={{ textDecoration: 'none' }}>Enter it here instead</a></div></div>;
   if (page === 'join' && arg && !status.signedIn) return <Join token={arg} status={status} onDone={reload} />;
   if (!snap) return <SignIn status={status} onDone={reload} />;
 

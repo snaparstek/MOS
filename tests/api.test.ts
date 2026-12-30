@@ -101,13 +101,29 @@ describe('setup and sign-in', () => {
     const late = new Date(NOW.getTime() + 8 * 86400000);
     expect((await client(store)('POST', '/join', { token, pin: '5555' }, { at: late })).status).toBe(403);
   });
-  it('takes the setup code with stray spaces around it, and says so when none has been set', async () => {
+  it('makes its own one-time setup link, kept in the Sheet and shown to nobody', async () => {
+    const store = new MemoryStore();
+    const call = (method: string, path: string, body?: unknown, host = 'mos.test') => handle(new Request(`https://${host}/api${path}`, { method, headers: { 'x-mos': '1' }, body: body ? JSON.stringify(body) : undefined }), { ...env, SETUP_TOKEN: undefined }, store, NOW);
+    const link = async () => (await store.list('Mosed')).filter((r) => r.id === 'setup_link').map((r) => r.value);
+    const first = await (await call('GET', '/status', undefined, 'a1b2c3.mos-beaches.pages.dev')).text();
+    await call('GET', '/status');
+    const [made, ...more] = await link();
+    expect(more).toEqual([]);
+    expect(made).toMatch(/^https:\/\/mos-beaches\.pages\.dev\/#\/setup\/[0-9a-f]{32}$/);
+    expect(first).not.toContain(made.split('/setup/')[1]);
+    const form = { mosedName: 'X', name: 'Y', pin: '1111', starterSet: false };
+    for (const token of ['', 'guess', made.slice(0, -1)]) expect((await call('POST', '/bootstrap', { ...form, token })).status).toBe(403);
+    expect((await call('POST', '/bootstrap', { ...form, token: ` ${made} ` })).status).toBe(200); // the whole link, pasted
+    expect(await link()).toEqual([]);
+    expect((await call('POST', '/bootstrap', { ...form, token: made })).status).toBe(409);
+    await call('GET', '/status');
+    expect(await link()).toEqual([]); // and no new one once somebody is in
+  });
+  it('takes the setup code with stray spaces around it', async () => {
     const call = (SETUP_TOKEN: string, token: string) => handle(new Request('https://mos.test/api/bootstrap', { method: 'POST', headers: { 'x-mos': '1' }, body: JSON.stringify({ token, mosedName: 'X', name: 'Y', pin: '1111', starterSet: false }) }), { ...env, SETUP_TOKEN }, new MemoryStore(), NOW);
     expect((await call('my code/1% \n', ' my code/1%')).status).toBe(200);
     expect((await call('my code', 'My code')).status).toBe(403);
-    const none = await call('', '');
-    expect(none.status).toBe(403);
-    expect(((await none.json()) as any).error).toContain('no setup code');
+    expect((await call('', '')).status).toBe(403);
   });
   it('asks a remembered phone for the PIN, and locks after five wrong tries', async () => {
     const { director } = await setUp();

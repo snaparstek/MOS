@@ -24,7 +24,7 @@ The app signs in to Google as a "service account": an identity that belongs to t
 
 1. In the Cloudflare dashboard, go to **Workers & Pages → Create → Pages → Connect to Git** and choose this repository.
 2. Build settings: build command `npm run build`, build output directory `dist`.
-3. Under **Settings → Variables and Secrets**, add these six, each as a **Secret**:
+3. Under **Settings → Variables and Secrets**, add these, each as a **Secret**:
 
 | Name | Value |
 | --- | --- |
@@ -33,18 +33,18 @@ The app signs in to Google as a "service account": an identity that belongs to t
 | `GOOGLE_CLIENT_EMAIL` | `client_email` from the key file |
 | `GOOGLE_PRIVATE_KEY` | `private_key` from the key file, the whole value including the BEGIN and END lines |
 | `SESSION_SECRET` | Any long random text, 40 characters or more. Keeps sign-ins secure |
-| `SETUP_TOKEN` | Any random text, 20 characters or more. Used once, in the next step |
 | `TIME_ZONE` | Optional. Only for a Mosed outside New York time, such as `America/Chicago` |
 
 4. Deploy (or redeploy, if the first deploy ran before the secrets were added).
 
 ## 4. Set the Mosed up
 
-1. Open `https://<your-site>/#/setup/<SETUP_TOKEN>`, or open the site, choose **Get started** and type the code there.
-2. Enter the Mosed's name, logo and main color, your own name and a PIN. You become the first director.
-3. Leave "Start with a typical Chabad House" ticked to begin from the starter set.
+1. Open the site once. MOS makes a one-time setup link and puts it in the main Sheet, on the **Mosed** tab, beside `setup_link`.
+2. Open that link, or send it to whoever will be the first director. Only people who can open the Sheet can see it.
+3. Enter the Mosed's name, logo and main color, your own name and a PIN. You become the first director.
+4. Leave "Start with a typical Chabad House" ticked to begin from the starter set.
 
-The setup link works only once. After that, add each person under **People and roles** and send them the sign-in link the app gives you.
+The setup link works once and then disappears from the Sheet. After that, add each person under **People and roles** and send them the sign-in link the app gives you.
 
 ## If something goes wrong
 

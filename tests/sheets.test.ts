@@ -33,6 +33,7 @@ function fakeGoogle(sheets: Record<string, Map<string, unknown[][]>>) {
     const rows = tabs.get(range.split('!')[0]);
     if (!rows) return reply({ error: { message: `Unable to parse range: ${range}` } }, 400);
     if (range.endsWith(':append')) { rows.push(body.values[0]); return reply({ updates: { updatedRange: `${range.split('!')[0]}!A${rows.length}:Z${rows.length}` } }); }
+    if (range.endsWith(':clear')) { rows[Number(/!A(\d+)/.exec(range)![1]) - 1] = []; return reply({}); }
     if (init.method === 'PUT') { rows[Number(/!A(\d+)/.exec(range)![1]) - 1] = body.values[0]; return reply({}); }
     return reply({ values: rows.slice(1) });
   });
@@ -43,7 +44,7 @@ const names = (s: string) => (Object.keys(TABS) as TabName[]).filter((k) => TABS
 async function openWith(main: Map<string, unknown[][]>) {
   const { privateKey } = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
   const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey) as ArrayBuffer).toString('base64')}\n-----END PRIVATE KEY-----`;
-  const env: Env = { MAIN_SHEET_ID: 'main', COMMUNITY_SHEET_ID: 'community', GOOGLE_CLIENT_EMAIL: 'x@test', GOOGLE_PRIVATE_KEY: pem, SESSION_SECRET: 's', SETUP_TOKEN: 't' };
+  const env: Env = { MAIN_SHEET_ID: 'main', COMMUNITY_SHEET_ID: 'community', GOOGLE_CLIENT_EMAIL: 'x@test', GOOGLE_PRIVATE_KEY: pem, SESSION_SECRET: 's' };
   const community = new Map<string, unknown[][]>(names(COMMUNITY).map((k) => [k, [TABS[k].columns]]));
   vi.stubGlobal('fetch', fakeGoogle({ main, community }));
   const call = (method: string, path: string, body?: unknown, cookie = '') => handle(new Request(`https://mos.test/api${path}`, { method, headers: { 'x-mos': '1', cookie }, body: body ? JSON.stringify(body) : undefined }), env, new SheetsStore(env));
@@ -59,6 +60,7 @@ describe('the Google Sheet', () => {
     expect(r.status).toBe(200);
     expect(r.body.needsSetup).toBe(true);
     expect([...r.main.keys()]).toEqual(expect.arrayContaining(r.names(MAIN)));
+    expect(r.main.get('Mosed')![1]).toEqual(['setup_link', expect.stringMatching(/^https:\/\/mos\.test\/#\/setup\/[0-9a-f]{32}$/)]);
   });
 
   it('is set up, signed in to and given its newest tabs, starting from an older layout', async () => {
@@ -66,8 +68,10 @@ describe('the Google Sheet', () => {
     const main = new Map<string, unknown[][]>(old.map((k) => [k, [TABS[k].columns.filter((c) => c !== 'position_id')]]));
     main.set('Procedures', [['id', 'title']]);
     const { call } = await openWith(main);
-    const done = await call('POST', '/bootstrap', { token: 't', mosedName: 'Chabad of the Beaches', name: 'Mendel', pin: '4821' });
+    const link = main.get('Mosed')!.find((r) => r[0] === 'setup_link')![1];
+    const done = await call('POST', '/bootstrap', { token: link, mosedName: 'Chabad of the Beaches', name: 'Mendel', pin: '4821' });
     expect(done.status).toBe(200);
+    expect(main.get('Mosed')!.flat()).not.toContain('setup_link'); // used, so it is gone
     const cookie = done.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
     const snap = await call('GET', '/snapshot', undefined, cookie);
     expect(snap.status).toBe(200);
@@ -89,7 +93,7 @@ describe('the Google Sheet', () => {
     expect(r.status).toBe(200);
     expect(r.body.mosed).toMatchObject({ name: 'Chabad of the Beaches', color: '#4A0F2B' });
     expect(main.has('Mosad')).toBe(false);
-    expect(main.get('Mosed')).toHaveLength(3);
+    expect(main.get('Mosed')!.slice(0, 3)).toEqual([['id', 'value'], ['name', 'Chabad of the Beaches'], ['color', '#4A0F2B']]);
     expect(main.has('Procedures')).toBe(false);
     expect(main.get('Systems')).toHaveLength(2);
     expect([...main.keys()]).toEqual(expect.arrayContaining(['Definitions', 'Positions']));

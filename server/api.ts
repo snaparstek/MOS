@@ -2,7 +2,7 @@
 // Cloudflare calls it from functions/api/[[path]].ts; tests and local development call it directly.
 
 import { RHYTHMS, ITEM_TYPES, PERSON_KINDS, SECRET_COLUMNS, TABS, yes, yn, type Row, type TabName } from './schema';
-import { find, type Store } from './store';
+import { find, newId, type Store } from './store';
 import * as auth from './auth';
 import { fromHebrew, hebrewYear, quarterOn, quartersOf, todayIn } from './calendar';
 import { seedStarterSet } from './seed';
@@ -14,7 +14,7 @@ export interface Env {
   GOOGLE_CLIENT_EMAIL: string;
   GOOGLE_PRIVATE_KEY: string;
   SESSION_SECRET: string; // signs the sign-in cookies
-  SETUP_TOKEN: string; // lets the first director set the Mosed up, once
+  SETUP_TOKEN?: string; // optional: a setup code of your own. Without it the app makes one and leaves it in the Sheet
   TIME_ZONE?: string; // where the Mosed is; New York time if left out
 }
 
@@ -81,6 +81,13 @@ export async function handle(req: Request, env: Env, store: Store, now = new Dat
   }
 }
 
+/** The row on the Mosed tab that holds the one-time setup link until the first director has used it. */
+const SETUP_ROW = 'setup_link';
+/** The code inside a setup link. A bare code comes back as it is. */
+const afterSetup = (link: string) => link.trim().replace(/^.*#\/setup\//, '');
+/** The site's own address, also when it was opened through one of Cloudflare's preview addresses. */
+const siteOf = (url: URL) => url.origin.replace(/^(https:\/\/)[^./]+\.([^./]+\.pages\.dev)$/, '$1$2');
+
 async function route(req: Request, env: Env, store: Store, now: Date): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api/, '').replace(/\/+$/, '') || '/';
@@ -126,6 +133,10 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
 
   // ---- Before sign-in ----
   if (method === 'GET' && path === '/status') {
+    if (!people.length && !mosedRows.some((r) => r.id === SETUP_ROW)) {
+      // Nobody is here yet: leave a one-time setup link in the private Sheet, so only someone who can open the Sheet can become the first director.
+      try { await store.insert('Mosed', { id: SETUP_ROW, value: `${siteOf(url)}/#/setup/${newId()}${newId()}` }); } catch (e) { console.error(e); }
+    }
     return json({
       needsSetup: people.length === 0, signedIn: !!me, rememberedName: remembered?.name || null,
       mosed: { name: mosed.name, logo: mosed.logo, color: mosed.color },
@@ -134,15 +145,17 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
 
   if (method === 'POST' && path === '/bootstrap') {
     if (people.length) throw bad('This Mosed is already set up.', 409);
-    const code = (env.SETUP_TOKEN || '').trim(); // a stray space or line break pasted into the setting does not count
-    if (!code) throw bad('This site has no setup code yet. Add SETUP_TOKEN to its settings, then deploy again.', 403);
-    if (String(body.token || '').trim() !== code) throw bad('That setup code isn’t right.', 403);
+    const links = mosedRows.filter((r) => r.id === SETUP_ROW);
+    const codes = [env.SETUP_TOKEN || '', ...links.map((r) => afterSetup(r.value))].map((c) => c.trim()).filter(Boolean);
+    const given = String(body.token || '').trim();
+    if (!codes.some((c) => c === given || c === afterSetup(given))) throw bad('That setup code isn’t right.', 403);
     if (!body.name?.trim() || !body.mosedName?.trim()) throw bad('Enter your name and the name of your Mosed.');
     if (!auth.validPin(body.pin)) throw bad('Choose a PIN of 4 to 8 digits.');
     await setMosed({ name: body.mosedName.trim(), color: body.color || '#4A0F2B', logo: body.logo || '' });
     const director = await store.insert('People', {
       name: body.name.trim(), kind: 'staff', email: String(body.email || ''), director: 'yes', active: 'yes', pin_hash: await auth.hashPin(body.pin), pin_fails: '0',
     });
+    for (const r of links) await store.remove('Mosed', r.id); // the link works once
     if (body.starterSet !== false) await seedStarterSet(store, director.id, quarterOn(today).year);
     return json({ ok: true }, 200, await signIn(director.id));
   }

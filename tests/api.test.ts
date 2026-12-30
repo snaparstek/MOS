@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handle, keyDateIn, type Env } from '../server/api';
+import { TERMS } from '../server/terms';
 import { MemoryStore } from '../server/store';
 import { fromHebrew, planningQuarter, quarterOn, quartersOf, toHebrew } from '../server/calendar';
 
@@ -194,11 +195,11 @@ describe('dashboard rules', () => {
     expect((await director('POST', '/rows/Goals', { item_id: weekly.id, year: '5787', quarter: '2', target: '10', counts: 'guests' })).status).toBe(400);
     expect((await director('POST', '/rows/Goals', { item_id: annual.id, year: '5787', quarter: '2', target: 'lots', counts: 'guests' })).status).toBe(400);
     expect((await director('POST', '/rows/Goals', { item_id: annual.id, year: '5787', quarter: '2', target: '60', counts: 'guests' })).status).toBe(200);
-    // A seat cannot report to a seat beneath it.
+    // A role cannot report to a role beneath it.
     const [a, b] = snap.roles;
     expect((await director('PATCH', `/rows/Roles/${b.id}`, { reports_to: a.id })).status).toBe(200);
     expect((await director('PATCH', `/rows/Roles/${a.id}`, { reports_to: b.id })).status).toBe(400);
-    expect((await director('DELETE', `/rows/Roles/${a.id}`)).status).toBe(400); // still carries items and a seat
+    expect((await director('DELETE', `/rows/Roles/${a.id}`)).status).toBe(400); // still carries items and a role
   });
   it('lets a holder, but nobody else, mark a role temporary', async () => {
     const { store, director } = await setUp();
@@ -211,6 +212,47 @@ describe('dashboard rules', () => {
     expect((await rivky('POST', `/roles/${mine.id}/temporary`, { temporary: true })).status).toBe(403);
     expect((await rivky('POST', `/roles/${theirs.id}/temporary`, { temporary: true })).status).toBe(200);
     expect((await rivky('GET', '/snapshot')).body.roles.find((r: any) => r.id === theirs.id).temporary).toBe('yes');
+  });
+  it('keeps a position and its roles with one person', async () => {
+    const { director } = await setUp();
+    const snap = async () => (await director('GET', '/snapshot')).body;
+    const s = await snap();
+    const chaya = (await director('POST', '/people', { name: 'Chaya' })).body.person;
+    const [a, b] = s.roles;
+    expect((await director('POST', '/rows/Positions', { name: '' })).status).toBe(400);
+    const pos = (await director('POST', '/rows/Positions', { name: 'Program director', holder_id: chaya.id })).body.row;
+    for (const r of [a, b]) expect((await director('PATCH', `/rows/Roles/${r.id}`, { position_id: pos.id })).status).toBe(200);
+    const role = async (id: string) => (await snap()).roles.find((r: any) => r.id === id);
+    expect(await role(a.id)).toMatchObject({ position_id: pos.id, holder_id: chaya.id }); // joining the position hands the role over
+    await director('PATCH', `/rows/Positions/${pos.id}`, { holder_id: s.me.id });
+    expect((await role(a.id)).holder_id).toBe(s.me.id); // the position moved with its roles
+    await director('PATCH', `/rows/Roles/${b.id}`, { holder_id: chaya.id });
+    expect(await role(b.id)).toMatchObject({ position_id: '', holder_id: chaya.id }); // one role given away leaves the position
+    await director('PATCH', `/rows/Roles/${a.id}`, { name: 'Renamed' });
+    expect((await role(a.id)).position_id).toBe(pos.id);
+    await director('DELETE', `/rows/Positions/${pos.id}`);
+    expect(await role(a.id)).toMatchObject({ position_id: '', holder_id: s.me.id });
+    expect((await director('PATCH', `/rows/Roles/${a.id}`, { position_id: 'gone' })).status).toBe(400);
+  });
+  it('lets directors reword a definition and put the original back', async () => {
+    const { store, director } = await setUp();
+    const defs = async (who = director) => (await who('GET', '/snapshot')).body.definitions;
+    expect(await defs()).toEqual({});
+    expect((await director('PUT', '/definitions', { texts: { owner: 'The one who carries it.', eichus: 'Depth.' } })).status).toBe(200);
+    expect(await defs()).toEqual({ owner: 'The one who carries it.', eichus: 'Depth.' });
+    expect((await director('PUT', '/definitions', { texts: { seat: 'x' } })).status).toBe(400);
+    expect((await director('PUT', '/definitions', { texts: { owner: 'x'.repeat(401) } })).status).toBe(400);
+    const made = (await director('POST', '/people', { name: 'Rivky' })).body;
+    const rivky = client(store);
+    await rivky('POST', '/join', { token: made.link.split('/join/')[1], pin: '7733' });
+    expect((await rivky('PUT', '/definitions', { texts: { owner: 'Me' } })).status).toBe(403);
+    expect(await defs(rivky)).toEqual({ owner: 'The one who carries it.' }); // community terms are for directors
+    await director('PUT', '/definitions', { texts: { owner: TERMS.owner.text, eichus: '' } });
+    expect(await defs()).toEqual({});
+  });
+  it('uses none of the words that belong to EOS', () => {
+    const words = Object.values(TERMS).map((t) => `${t.name} ${t.text}`).join(' ');
+    expect(words).not.toMatch(/\b(seats?|rocks?|scorecard|traction|integrator|visionary|level 10|accountability chart|to-dos?|GWC|LMA|IDS)\b/i);
   });
   it('keeps at least one director', async () => {
     const { director } = await setUp();

@@ -5,6 +5,7 @@ import { Board } from './pages/Board';
 import { Dashboard } from './pages/Dashboard';
 import { People } from './pages/People';
 import { Year } from './pages/Year';
+import { Definitions } from './pages/Definitions';
 import { BrandFields, Settings } from './pages/Settings';
 import { STARTER } from '../server/starter';
 
@@ -132,7 +133,7 @@ function SignIn({ status, onDone }: { status: Status; onDone: () => void }) {
 }
 
 const PAGES: Array<[path: string, label: string, directorOnly?: boolean]> = [
-  ['/board', 'My board'], ['/dashboard', 'Dashboard'], ['/year', 'Year'], ['/people', 'People and roles'], ['/settings', 'Settings', true],
+  ['/board', 'My board'], ['/dashboard', 'Dashboard'], ['/definitions', 'Definitions'], ['/year', 'Year'], ['/people', 'People and roles'], ['/settings', 'Settings', true],
 ];
 
 function Shell({ hash, children }: { hash: string; children: ReactNode }) {
@@ -194,7 +195,7 @@ export function App() {
   return (
     <SnapCtx.Provider value={{ snap, reload }}>
       <Shell hash={hash}>
-        {page === 'dashboard' || page === 'registry' ? <Dashboard /> : page === 'year' ? <Year /> : page === 'people' ? <People /> : page === 'settings' && snap.director ? <Settings /> : <Board />}
+        {page === 'dashboard' || page === 'registry' ? <Dashboard /> : page === 'definitions' ? <Definitions /> : page === 'year' ? <Year /> : page === 'people' ? <People /> : page === 'settings' && snap.director ? <Settings /> : <Board />}
       </Shell>
     </SnapCtx.Provider>
   );

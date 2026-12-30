@@ -108,7 +108,7 @@ function ItemWindow({ item, onClose }: { item?: Row; onClose: () => void }) {
           <label className="field"><span>Role</span>
             <select value={f.role_id} disabled={!can} onChange={(e) => setF({ ...f, role_id: e.target.value })}>
               <option value="">Choose a role</option>
-              {snap.departments.map((d) => <optgroup key={d.id} label={d.name}>{snap.roles.filter((r) => r.department_id === d.id).map((r) => <option key={r.id} value={r.id}>{r.name} · {L.name(r.holder_id) || 'Open seat'}</option>)}</optgroup>)}
+              {snap.departments.map((d) => <optgroup key={d.id} label={d.name}>{snap.roles.filter((r) => r.department_id === d.id).map((r) => <option key={r.id} value={r.id}>{r.name} · {L.name(r.holder_id) || 'nobody yet'}</option>)}</optgroup>)}
             </select>
           </label>
           <div className="field"><span>Key date</span>
@@ -136,7 +136,7 @@ function ItemWindow({ item, onClose }: { item?: Row; onClose: () => void }) {
 
         {item && (
           <section className="card col">
-            <div className="row"><h2>Owner</h2><span className="right">{L.name(item.owner_id) || <span className="tag open">Open seat</span>} · {role?.name}</span></div>
+            <div className="row"><h2>Owner</h2><span className="right">{L.name(item.owner_id) || <span className="tag open">Nobody yet</span>} · {role?.name}</span></div>
             {can && !own.open && <button className="btn" onClick={() => setOwn({ ...own, open: true })}>Change owner</button>}
             {can && own.open && (
               <>

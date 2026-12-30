@@ -3,7 +3,8 @@ export type Row = Record<string, string>;
 export interface Snapshot {
   me: Row; director: boolean; mosed: Record<string, string>; today: string;
   calendar: { year: number; quarter: number; quarters: Array<{ year: number; quarter: number; start: string; end: string }> };
-  values: Row[]; plans: Row[]; departments: Row[]; people: Row[]; roles: Row[]; items: Row[]; goals: Row[];
+  values: Row[]; plans: Row[]; departments: Row[]; people: Row[]; roles: Row[]; positions: Row[]; items: Row[]; goals: Row[];
+  definitions: Record<string, string>; // only the terms this Mosed has reworded
 }
 export interface Status { needsSetup: boolean; signedIn: boolean; rememberedName: string | null; mosed: { name: string; logo: string; color: string } }
 

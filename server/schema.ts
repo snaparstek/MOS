@@ -17,12 +17,16 @@ const t = (columns: string, sheet: Tab['sheet'] = MAIN): Tab => ({ sheet, column
 export const TABS = {
   // id = setting name: name, logo, color, vision, mission, slogan, pitch
   Mosed: t('value'),
+  // id = the term's key in terms.ts. Holds only the terms this Mosed has reworded.
+  Definitions: t('text'),
   Values: t('text order'),
   Plans: t('horizon text year_added'),
   Departments: t('name owner_id color'),
   People: t('name kind email director active pin_hash pin_fails locked_until invite_hash invite_expires'),
-  // A role is a seat. reports_to is another role, a department, or empty for a department's top seats.
-  Roles: t('name department_id reports_to holder_id temporary'),
+  // A position is a set of roles held together by one person. All its roles have the position's holder.
+  Positions: t('name holder_id'),
+  // A role is a set of similar ownerships. reports_to is another role, or empty for a role directly under its department.
+  Roles: t('name department_id reports_to holder_id temporary position_id'),
   // An item has no owner column: its owner is whoever holds its role.
   Items: t('name year copied_from type cadence department_id role_id active live_quarter key_date mission_doc'),
   Goals: t('item_id year quarter target counts kind priority'),
@@ -36,7 +40,7 @@ export const TABS = {
   Debriefs: t('item_id worked change'),
   Issues: t('raised_by kind text rank stage meeting_id open created'),
   Dreams: t('text target_year importance size x y links promoted_item'),
-  Procedures: t('title steps attached_kind attached_id'),
+  Systems: t('title steps attached_kind attached_id'),
   FitRatings: t('person_id item_id zone competence passion'),
   Candidates: t('name role_id value_scores'),
   CandidateRatings: t('candidate_id item_id zone competence passion'),
@@ -62,4 +66,4 @@ export const yes = (v: string | undefined) => v === 'yes';
 export const yn = (b: boolean) => (b ? 'yes' : 'no');
 
 /** Tabs that used to have another name. A Sheet that still uses the old one is renamed the next time the app opens it. */
-export const OLD_TAB_NAMES: Record<string, TabName> = { Mosad: 'Mosed' };
+export const OLD_TAB_NAMES: Record<string, TabName> = { Mosad: 'Mosed', Procedures: 'Systems' };

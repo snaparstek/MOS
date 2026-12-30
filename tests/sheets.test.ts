@@ -58,12 +58,16 @@ describe('the Google Sheet', () => {
   });
 
   it('has its old "Mosad" tab renamed to "Mosed", with nothing lost', async () => {
-    const main = new Map<string, unknown[][]>((Object.keys(TABS) as TabName[]).filter((k) => TABS[k].sheet === MAIN && k !== 'Mosed').map((k) => [k, [TABS[k].columns]]));
+    const main = new Map<string, unknown[][]>((Object.keys(TABS) as TabName[]).filter((k) => TABS[k].sheet === MAIN && !['Mosed', 'Systems', 'Definitions', 'Positions'].includes(k)).map((k) => [k, [TABS[k].columns]]));
+    main.set('Procedures', [['id', 'title'], ['p1', 'Opening the shul']]); // from before "procedure" became "system"
     main.set('Mosad', [['id', 'value'], ['name', 'Chabad of the Beaches'], ['color', '#4A0F2B']]);
     const r = await openWith(main);
     expect(r.status).toBe(200);
     expect(r.body.mosed).toMatchObject({ name: 'Chabad of the Beaches', color: '#4A0F2B' });
     expect(main.has('Mosad')).toBe(false);
     expect(main.get('Mosed')).toHaveLength(3);
+    expect(main.has('Procedures')).toBe(false);
+    expect(main.get('Systems')).toHaveLength(2);
+    expect([...main.keys()]).toEqual(expect.arrayContaining(['Definitions', 'Positions']));
   });
 });

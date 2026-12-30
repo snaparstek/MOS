@@ -6,6 +6,7 @@ import { find, type Store } from './store';
 import * as auth from './auth';
 import { fromHebrew, hebrewYear, quarterOn, quartersOf, todayIn } from './calendar';
 import { seedStarterSet } from './seed';
+import { TERMS, isTerm } from './terms';
 
 export interface Env {
   MAIN_SHEET_ID: string;
@@ -37,7 +38,8 @@ const publicRow = (tab: TabName, row: Row) => {
 /** Tabs the directors edit through the generic row routes, and the columns they may set. */
 const DIRECTOR_TABS: Partial<Record<TabName, string[]>> = {
   Departments: ['name', 'owner_id', 'color'],
-  Roles: ['name', 'department_id', 'reports_to', 'holder_id', 'temporary'],
+  Positions: ['name', 'holder_id'],
+  Roles: ['name', 'department_id', 'reports_to', 'holder_id', 'temporary', 'position_id'],
   Items: ['name', 'type', 'cadence', 'department_id', 'role_id', 'active', 'live_quarter', 'key_date', 'mission_doc'],
   Goals: ['item_id', 'year', 'quarter', 'target', 'counts', 'kind', 'priority'],
   Values: ['text', 'order'],
@@ -93,16 +95,16 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
   const body: Record<string, any> = method === 'GET' ? {} : await req.json().catch(() => ({}));
 
   const cookies = auth.readCookies(req);
-  const open = async () => [await store.list('People'), await store.list('Mosed')] as const;
-  let people: Row[], mosedRows: Row[];
-  try {
-    [people, mosedRows] = await open();
-  } catch (e) {
-    // A brand-new Sheet has no tabs yet, and an older one may still use a tab's old name: put that right, then carry on.
-    if (!store.init) throw e;
-    await store.init();
-    [people, mosedRows] = await open();
-  }
+  /** A brand-new Sheet has no tabs yet, and an older one may lack a new tab or use an old name: put that right, then carry on. */
+  const readTabs = async (...tabs: TabName[]) => {
+    const read = async () => { const out: Row[][] = []; for (const t of tabs) out.push(await store.list(t)); return out; };
+    try { return await read(); } catch (e) {
+      if (!store.init) throw e;
+      await store.init();
+      return read();
+    }
+  };
+  const [people, mosedRows] = await readTabs('People', 'Mosed');
   const sessionId = await auth.verify(env.SESSION_SECRET, 's', cookies.mos_s, now.getTime());
   const deviceId = await auth.verify(env.SESSION_SECRET, 'd', cookies.mos_d, now.getTime());
   const me = people.find((p) => p.id === sessionId && yes(p.active)) || null;
@@ -186,6 +188,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     const q = quarterOn(today, () => ({}));
     const overrides = await calendarFor(store, q.year);
     const current = quarterOn(today, (y) => (y === q.year ? overrides : {}));
+    const [positions, reworded] = await readTabs('Positions', 'Definitions');
     const roles = await store.list('Roles');
     const holder = new Map(roles.map((r) => [r.id, r.holder_id]));
     return json({
@@ -194,7 +197,8 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
       values: await store.list('Values'), plans: await store.list('Plans'),
       departments: await store.list('Departments'),
       people: people.filter((p) => yes(p.active)).map((p) => ({ ...publicRow('People', p), has_pin: yn(!!p.pin_hash), invited: yn(!!p.invite_hash && Number(p.invite_expires) > now.getTime()) })),
-      roles,
+      roles, positions,
+      definitions: Object.fromEntries(reworded.filter((r) => isTerm(r.id) && (director || !TERMS[r.id].directorsOnly)).map((r) => [r.id, r.text])),
       // The owner of an item is whoever holds its role.
       items: (await store.list('Items')).map((i) => ({ ...i, owner_id: holder.get(i.role_id) || '', key_date_civil: keyDateIn(Number(i.year) || current.year, i.key_date) || '' })),
       goals: await store.list('Goals'),
@@ -204,6 +208,24 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
   if (method === 'PUT' && path === '/mosed') {
     needDirector();
     await setMosed(body);
+    return json({ ok: true });
+  }
+
+  // The wording of the definitions. A term put back to its original wording is no longer kept in the Sheet.
+  if (method === 'PUT' && path === '/definitions') {
+    needDirector();
+    const [kept] = await readTabs('Definitions');
+    const texts = Object.entries((body.texts || {}) as Record<string, unknown>).map(([id, text]) => {
+      if (!isTerm(id)) throw bad('No such term.');
+      if (typeof text !== 'string' || text.length > 400) throw bad(`Keep the definition of ${TERMS[id].name} under 400 characters.`);
+      return [id, text.trim()] as const;
+    });
+    for (const [id, text] of texts) {
+      const had = kept.some((r) => r.id === id);
+      if (!text || text === TERMS[id].text) { if (had) await store.remove('Definitions', id); }
+      else if (had) await store.update('Definitions', id, { text });
+      else await store.insert('Definitions', { id, text });
+    }
     return json({ ok: true });
   }
 
@@ -259,7 +281,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     const role = await find(store, 'Roles', seg[1]);
     if (!role) throw bad('No such role.', 404);
     if (!director && role.holder_id !== me.id) throw bad('Only a director or the person in this role can mark it temporary.', 403);
-    if (!role.holder_id) throw bad('This seat is open. Choose who holds it first.');
+    if (!role.holder_id) throw bad('This role is open. Choose who holds it first.');
     await store.update('Roles', role.id, { temporary: yn(body.temporary === true) });
     return json({ ok: true });
   }
@@ -276,7 +298,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
       const made = await store.insert('Roles', { name: body.new_role_name.trim(), department_id: role.department_id, reports_to: role.reports_to, holder_id: body.person_id, temporary: 'no' });
       await store.update('Items', item.id, { role_id: made.id });
     } else {
-      await store.update('Roles', role.id, { holder_id: body.person_id, temporary: 'no' });
+      await store.update('Roles', role.id, { holder_id: body.person_id, temporary: 'no', ...(body.person_id === role.holder_id ? {} : { position_id: '' }) });
     }
     return json({ ok: true });
   }
@@ -294,13 +316,15 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     if (method === 'DELETE' && existing) {
       const inUse = async (other: TabName, col: string) => (await store.list(other)).some((r) => r[col] === existing.id);
       if (tab === 'Departments' && ((await inUse('Roles', 'department_id')) || (await inUse('Items', 'department_id')))) throw bad('Move this department’s roles and items first.');
-      if (tab === 'Roles' && ((await inUse('Items', 'role_id')) || (await inUse('Roles', 'reports_to')))) throw bad('Move this role’s items and the seats under it first.');
+      if (tab === 'Roles' && ((await inUse('Items', 'role_id')) || (await inUse('Roles', 'reports_to')))) throw bad('Move this role’s items and the roles under it first.');
+      if (tab === 'Positions') for (const r of await store.list('Roles')) if (r.position_id === existing.id) await store.update('Roles', r.id, { position_id: '' });
       if (tab === 'Items') for (const g of await store.list('Goals')) if (g.item_id === existing.id) await store.remove('Goals', g.id);
       await store.remove(tab, existing.id);
       return json({ ok: true });
     }
     if (method !== 'POST' && method !== 'PATCH') throw bad('Not found.', 404);
-    const next = { ...(existing || {}), ...patch };
+    const next: Row = { ...(existing || {}), ...patch };
+    if (tab === 'Roles') await keepPosition(store, next, patch, existing);
     await validate(store, tab, next, existing?.id);
     if (tab === 'Items') {
       const year = Number(next.year) || quarterOn(today).year;
@@ -315,10 +339,24 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
       if (!existing) next.active = next.active || 'yes';
     }
     const saved = existing ? await store.update(tab, existing.id, next) : await store.insert(tab, next);
+    // A position that changes hands takes all its roles along.
+    if (tab === 'Positions' && existing && existing.holder_id !== saved.holder_id) {
+      for (const r of await store.list('Roles')) if (r.position_id === saved.id) await store.update('Roles', r.id, { holder_id: saved.holder_id, temporary: 'no' });
+    }
     return json({ row: saved });
   }
 
   throw bad('Not found.', 404);
+}
+
+/** A role in a position is held by the position's holder. Joining a position hands the role over; giving the role to someone else takes it out. */
+async function keepPosition(store: Store, next: Row, patch: Row, existing?: Row) {
+  if (patch.position_id) {
+    const position = await find(store, 'Positions', patch.position_id);
+    if (!position) throw bad('No such position.');
+    if (next.holder_id !== position.holder_id) next.temporary = 'no';
+    next.holder_id = position.holder_id;
+  } else if (existing?.position_id && patch.holder_id !== undefined && patch.holder_id !== existing.holder_id) next.position_id = '';
 }
 
 async function validate(store: Store, tab: TabName, row: Row, selfId?: string) {
@@ -328,16 +366,20 @@ async function validate(store: Store, tab: TabName, row: Row, selfId?: string) {
     if (!(await exists('People', row.owner_id))) throw bad('A department needs an owner.');
     if (!/^#[0-9a-fA-F]{6}$/.test(row.color || '')) throw bad('Choose a color for the department.');
   }
+  if (tab === 'Positions') {
+    if (!row.name) throw bad('A position needs a name.');
+    if (row.holder_id && !(await exists('People', row.holder_id))) throw bad('No such person to hold this position.');
+  }
   if (tab === 'Roles') {
     if (!row.name) throw bad('A role needs a name.');
     if (!(await exists('Departments', row.department_id))) throw bad('Choose a department for the role.');
     if (row.holder_id && !(await exists('People', row.holder_id))) throw bad('No such person to hold this role.');
     if (row.reports_to) {
-      // Walk up the chart: a seat may not end up reporting to itself.
+      // Walk up the chart: a role may not end up reporting to itself.
       const roles = await store.list('Roles');
       for (let at: string | undefined = row.reports_to, hops = 0; at; at = roles.find((r) => r.id === at)?.reports_to, hops++) {
-        if (at === selfId || hops > roles.length) throw bad('A seat cannot report to itself.');
-        if (!roles.some((r) => r.id === at)) throw bad('No such seat to report to.');
+        if (at === selfId || hops > roles.length) throw bad('A role cannot report to itself.');
+        if (!roles.some((r) => r.id === at)) throw bad('No such role to report to.');
       }
     }
   }

@@ -14,17 +14,19 @@ No data and no secrets are kept in this repository.
 | --- | --- |
 | Foundation: data layer, sign-in, setup, settings | Built |
 | Dashboard, item window, key dates and quarters, Year | Built |
-| People, departments and roles (list view) | Built |
+| Board of Definitions, with wording each Mosed can change | Built |
+| People, positions, departments and roles (list view) | Built |
 | Weekly meeting, tasks, issues | Next |
 | Quarterly meeting, annual summit, plans, dream board | Later |
 | Community advancement: the community database, touches, levels, charts | Later |
-| Visual structures (the flow chart of seats), alignment, hiring, Systems library | Later |
+| Visual structures (the flow chart of roles and positions), alignment, hiring, Systems library | Later |
 
 ## Layout
 
 ```
 server/     the API, free of any hosting framework
   schema.ts     every tab and column of the two Sheets
+  terms.ts      every term and its definition, shared with the front-end
   sheets.ts     Google Sheets as the database
   store.ts      the same interface in memory, for tests and local work
   auth.ts       invite links, PINs, remembered phones
@@ -36,6 +38,10 @@ src/        the React front-end
 tests/      server tests
 scripts/    local development server and Sheet initialiser
 ```
+
+## Language
+
+MOS uses its own words, kept in `server/terms.ts`. Terms that belong to EOS stay out of the app.
 
 ## Working on it
 
@@ -49,6 +55,7 @@ npm run build    # type-check and build the front-end into dist/
 ## Rules the server enforces
 
 - An item's owner is whoever holds its role. Handing over a role hands over its items.
+- A position holds roles for one person. Giving the position to someone else hands over all its roles; giving away one role takes it out of the position.
 - Giving a single item to someone else either moves the whole role or splits it into a new role.
 - Annual, monthly and one-time items carry one number per quarter. Weekly and daily projects carry none.
 - A key date is a civil date or a Hebrew date that returns each year. It sets the item's live quarter; an annual item is planned the quarter before.

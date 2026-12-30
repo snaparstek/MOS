@@ -88,7 +88,7 @@ const TYPES: Array<[id: string, color: string, tint: string]> = [
 ];
 /** The Mosed sets the real dates at each summit; these are where it starts from. */
 const QUARTERS = [['Quarter 1', 'After Gimmel Tammuz', 'to after Tishrei'], ['Quarter 2', 'After Tishrei', 'to after Yud Shevat'], ['Quarter 3', 'After Yud Shevat', 'to after Pesach'], ['Quarter 4', 'After Pesach', 'to after Gimmel Tammuz']];
-const LEVELS: Array<[id: string, color: string, back: string]> = [['level1', '#4A0F2B', '#FBE6EC'], ['level2', '#4A0F2B', '#F3C9D6'], ['level3', '#3A0B21', '#E39AB3'], ['level4', '#FFFFFF', '#9C3A62'], ['level5', '#FFFFFF', '#4A0F2B']];
+const LEVELS: Array<[id: string, color: string, back: string]> = [['level0', '#3D4654', '#E9ECF1'], ['level1', '#4A0F2B', '#FBE6EC'], ['level2', '#4A0F2B', '#F3C9D6'], ['level3', '#3A0B21', '#E39AB3'], ['level4', '#FFFFFF', '#9C3A62'], ['level5', '#FFFFFF', '#4A0F2B']];
 
 const ZONES = [['aligned', 'Aligned', '#14613A', '#E3F3EA'], ['passionzone', 'Passion', '#8A4B0B', '#FDF0E1'], ['competencezone', 'Competence', '#5B2E9A', '#F1EAFB'], ['misaligned', 'Misaligned', '#8A2A1A', '#FBE7E3']];
 const Scale = ({ from, to, color }: { from: string; to: string; color: string }) => <div className="df-scale" aria-hidden="true"><i style={{ background: `linear-gradient(90deg, #E9ECF1, ${color})` }} /><span>{from}</span><span>{to}</span></div>;
@@ -176,10 +176,10 @@ const SECTIONS: Section[] = [
   },
   {
     id: 'community', title: 'Community advancement', lead: 'How we follow each person’s growth.', directorsOnly: true,
-    ids: ['touch', 'kamus', 'eichus', 'level1', 'level2', 'level3', 'level4', 'level5'], shown: ['touch', 'kamus', 'eichus'], join: '>',
+    ids: ['touch', 'kamus', 'eichus', 'level0', 'level1', 'level2', 'level3', 'level4', 'level5'], shown: ['touch', 'kamus', 'eichus'], join: '>',
     body: <>
       <div className="df-flow"><Card id="touch" sub="One point each" /><Arrow label="add up to" /><Card id="kamus" sub="Quantity" /><Arrow label="leads to" /><Card id="eichus" sub="Quality" /></div>
-      <div className="df-five">{LEVELS.map(([id, color, back], i) => <div className="df-level" key={id}><h3 style={{ color, background: back }}>{TERMS[id].name} ({i + 1})</h3><Def id={id} /><Eg id={id} low /></div>)}</div>
+      <div className="df-five six">{LEVELS.map(([id, color, back], i) => <div className="df-level" key={id}><h3 style={{ color, background: back }}>{TERMS[id].name} ({i})</h3><Def id={id} /><Eg id={id} low /></div>)}</div>
     </>,
   },
   {

@@ -154,7 +154,7 @@ h4 { margin: 0; }
 .df-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 26px; } .df-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .df-term { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
 .df-step { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; } 
-.df-five { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; } .df-five.plain { gap: 20px; }
+.df-five { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; } .df-five.plain { gap: 20px; } .df-five.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .df-four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } .df-four .tag { font-size: 13px; padding: 4px 10px; border-radius: 6px; }
 .df-type { border: 1px solid var(--line); border-radius: 12px; padding: 14px 12px; display: flex; flex-direction: column; gap: 7px; }
 .df-item { flex: 0 0 190px; border-radius: 12px; padding: 16px; background: var(--accent-dark); color: #fff; display: flex; flex-direction: column; justify-content: center; gap: 8px; } .df-item .df-text, .df-item .df-eg { color: #fff; } .df-item .df-eg .df-label { background: var(--accent-tag); } .df-item h3 { font: 600 19px 'Space Grotesk', Inter, sans-serif; }
@@ -176,7 +176,7 @@ h4 { margin: 0; }
   .df-body { padding: 4px 14px 18px; }
   .df-flow { flex-direction: column; } .df-card, .df-step, .df-step.wide, .df-item, .df-five { flex: none; }
   .df-arrow { padding: 2px 0; } .df-arrow span { max-width: none; } .df-arrow svg { transform: rotate(90deg); margin: 8px 0; } .df-sign { width: auto; }
-  .df-grid, .df-grid.two, .df-five, .df-work .df-five, .df-tasks { grid-template-columns: minmax(0, 1fr); } .df-quarter { flex: none; } .df-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .df-grid, .df-grid.two, .df-five, .df-five.six, .df-work .df-five, .df-tasks { grid-template-columns: minmax(0, 1fr); } .df-quarter { flex: none; } .df-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .df-fork { display: none; } .df-down { display: block; } .df-rows { grid-auto-rows: auto; } .df-tasks .cell .df-item { flex: 1 1 0; }
 }
 /* People page: on a phone each row puts its controls under the name. */

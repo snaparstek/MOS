@@ -64,8 +64,9 @@ export const TERMS: Record<string, Term> = {
 
   touch: t('Touch', 'touch', 'One moment of contact with Chabad, big or small: an event, a call, a meeting, a campaign.', 'Sarah came to the Chanukah lighting.', true),
   kamus: t('Kamus', 'kamus', 'How many touches a person has had.', 'Sarah has 9 touches this year.', true),
-  eichus: t('Eichus', 'eichus', 'How deep the connection goes, on five levels.', 'Sarah is moving from Annual (2) to Engaged (3).', true),
-  level1: t('Unaffiliated', 'eichus', 'Someone we have met who is not part of the community yet.', 'The man you put on tefillin with on mivtzoim.', true),
+  eichus: t('Eichus', 'eichus', 'How deep the connection goes, on six levels.', 'Sarah is moving from Annual (2) to Engaged (3).', true),
+  level0: t('Lead', 'eichus', 'A Jew living in our community who we know about but have had no connection with yet.', 'A family that moved in on the next block. We have not met them.', true),
+  level1: t('Unaffiliated', 'eichus', 'Not affiliated with us or part of our programs yet, but the connection has begun. These are the first touches.', 'The man you put on tefillin with on mivtzoim.', true),
   level2: t('Annual', 'eichus', 'Believes in the Mosed and is happy we are in town, but only drops in occasionally. We are not part of their rhythm.', 'Comes for Yom Kippur, or for a yahrzeit.', true),
   level3: t('Engaged', 'eichus', 'Sees the Mosed as part of their life. We are in their weekly or monthly rhythm.', 'Comes to Torah class every week.', true),
   level4: t('Educated', 'eichus', 'Understands what we are about and what our mission is. Their mind is with us.', 'Learns Chassidus, and can explain to a friend why we do what we do.', true),

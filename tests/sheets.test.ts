@@ -32,19 +32,23 @@ function fakeGoogle(sheets: Record<string, Map<string, unknown[][]>>) {
     const range = decodeURIComponent(rest.replace('/values/', ''));
     const rows = tabs.get(range.split('!')[0]);
     if (!rows) return reply({ error: { message: `Unable to parse range: ${range}` } }, 400);
+    if (range.endsWith(':append')) { rows.push(body.values[0]); return reply({ updates: { updatedRange: `${range.split('!')[0]}!A${rows.length}:Z${rows.length}` } }); }
+    if (init.method === 'PUT') { rows[Number(/!A(\d+)/.exec(range)![1]) - 1] = body.values[0]; return reply({}); }
     return reply({ values: rows.slice(1) });
   });
 }
+
+const names = (s: string) => (Object.keys(TABS) as TabName[]).filter((k) => TABS[k].sheet === s);
 
 async function openWith(main: Map<string, unknown[][]>) {
   const { privateKey } = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
   const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey) as ArrayBuffer).toString('base64')}\n-----END PRIVATE KEY-----`;
   const env: Env = { MAIN_SHEET_ID: 'main', COMMUNITY_SHEET_ID: 'community', GOOGLE_CLIENT_EMAIL: 'x@test', GOOGLE_PRIVATE_KEY: pem, SESSION_SECRET: 's', SETUP_TOKEN: 't' };
-  const names = (s: string) => (Object.keys(TABS) as TabName[]).filter((k) => TABS[k].sheet === s);
   const community = new Map<string, unknown[][]>(names(COMMUNITY).map((k) => [k, [TABS[k].columns]]));
   vi.stubGlobal('fetch', fakeGoogle({ main, community }));
-  const res = await handle(new Request('https://mos.test/api/status'), env, new SheetsStore(env));
-  return { status: res.status, body: (await res.json()) as any, main, names };
+  const call = (method: string, path: string, body?: unknown, cookie = '') => handle(new Request(`https://mos.test/api${path}`, { method, headers: { 'x-mos': '1', cookie }, body: body ? JSON.stringify(body) : undefined }), env, new SheetsStore(env));
+  const res = await call('GET', '/status');
+  return { status: res.status, body: (await res.json()) as any, main, names, call };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -57,6 +61,26 @@ describe('the Google Sheet', () => {
     expect([...r.main.keys()]).toEqual(expect.arrayContaining(r.names(MAIN)));
   });
 
+  it('is set up, signed in to and given its newest tabs, starting from an older layout', async () => {
+    const old = names(MAIN).filter((k) => !['Positions', 'Definitions', 'Systems'].includes(k));
+    const main = new Map<string, unknown[][]>(old.map((k) => [k, [TABS[k].columns.filter((c) => c !== 'position_id')]]));
+    main.set('Procedures', [['id', 'title']]);
+    const { call } = await openWith(main);
+    const done = await call('POST', '/bootstrap', { token: 't', mosedName: 'Chabad of the Beaches', name: 'Mendel', pin: '4821' });
+    expect(done.status).toBe(200);
+    const cookie = done.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    const snap = await call('GET', '/snapshot', undefined, cookie);
+    expect(snap.status).toBe(200);
+    const body = (await snap.json()) as any;
+    expect(body.roles).toHaveLength(14);
+    expect(body).toMatchObject({ positions: [], definitions: {} });
+    expect(main.get('Roles')![0]).toContain('position_id');
+    expect([...main.keys()]).toEqual(expect.arrayContaining(['Positions', 'Definitions', 'Systems']));
+    const made = await call('POST', '/rows/Positions', { name: 'Program director', holder_id: body.me.id }, cookie);
+    expect((await call('PATCH', `/rows/Roles/${body.roles[0].id}`, { position_id: ((await made.json()) as any).row.id }, cookie)).status).toBe(200);
+    expect((await call('PUT', '/definitions', { texts: { owner: 'The one who carries it.' } }, cookie)).status).toBe(200);
+    expect(((await (await call('GET', '/snapshot', undefined, cookie)).json()) as any).definitions.owner).toBe('The one who carries it.');
+  });
   it('has its old "Mosad" tab renamed to "Mosed", with nothing lost', async () => {
     const main = new Map<string, unknown[][]>((Object.keys(TABS) as TabName[]).filter((k) => TABS[k].sheet === MAIN && !['Mosed', 'Systems', 'Definitions', 'Positions'].includes(k)).map((k) => [k, [TABS[k].columns]]));
     main.set('Procedures', [['id', 'title'], ['p1', 'Opening the shul']]); // from before "procedure" became "system"

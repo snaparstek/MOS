@@ -86,16 +86,21 @@ export class SheetsStore implements Store {
   }
 
   async insert(tab: TabName, row: Row) {
-    const r = clean(tab, { ...row, id: row.id || newId() });
+    return (await this.insertMany(tab, [row]))[0];
+  }
+
+  async insertMany(tab: TabName, rows: Row[]) {
+    if (!rows.length) return [];
+    const add = rows.map((row) => clean(tab, { ...row, id: row.id || newId() }));
     const cols = TABS[tab].columns;
     // RAW keeps "0123" and "=text" exactly as typed; nothing is run as a formula.
     const json = await this.call(tab, `/values/${encodeURIComponent(`${tab}!A1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
-      method: 'POST', body: JSON.stringify({ values: [cols.map((c) => r[c])] }),
+      method: 'POST', body: JSON.stringify({ values: add.map((r) => cols.map((c) => r[c])) }),
     });
     const m = /!A(\d+)/.exec(json.updates?.updatedRange || '');
-    if (this.cache.has(tab) && m) this.cache.get(tab)!.push({ row: r, n: Number(m[1]) });
+    if (this.cache.has(tab) && m) add.forEach((row, i) => this.cache.get(tab)!.push({ row, n: Number(m[1]) + i }));
     else this.cache.delete(tab);
-    return { ...r };
+    return add.map((r) => ({ ...r }));
   }
 
   async update(tab: TabName, id: string, patch: Row) {

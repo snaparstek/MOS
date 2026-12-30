@@ -14,10 +14,12 @@ export const STARTER: Array<[department: string, color: string, roles: StarterRo
   ]],
   ['Education', '#0B7285', [
     ['School director', [['Hebrew School', 'Project', 'Monthly'], ['Model matzah bakery', 'Project', 'Annual', 'H:1 Nisan']]],
-    ['Adult classes', [['Torah class', 'Project', 'Weekly']]],
+    ['Adult classes', [['Torah class', 'Project', 'Weekly'], ['JLI', 'Project', 'Monthly'], ['Moshiach Education and Awareness', 'Project', 'Monthly']]],
   ]],
   ['Youth', '#B45309', [
     ['Youth events', [['Purim party', 'Project', 'Annual', 'H:14 Adar'], ['Lag BaOmer parade', 'Project', 'Annual', 'H:18 Iyar']]],
+    ['CKids director', [['CKids', 'Project', 'Monthly']]],
+    ['CTeen director', [['CTeen', 'Project', 'Monthly']]],
     ['Camp director', [['Summer day camp', 'Project', 'Annual', 'H:15 Tamuz']]],
   ]],
   ['Development', '#6D3FB0', [

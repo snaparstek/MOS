@@ -32,7 +32,7 @@ function fakeGoogle(sheets: Record<string, Map<string, unknown[][]>>) {
     const range = decodeURIComponent(rest.replace('/values/', ''));
     const rows = tabs.get(range.split('!')[0]);
     if (!rows) return reply({ error: { message: `Unable to parse range: ${range}` } }, 400);
-    if (range.endsWith(':append')) { rows.push(body.values[0]); return reply({ updates: { updatedRange: `${range.split('!')[0]}!A${rows.length}:Z${rows.length}` } }); }
+    if (range.endsWith(':append')) { const first = rows.length + 1; rows.push(...body.values); return reply({ updates: { updatedRange: `${range.split('!')[0]}!A${first}:Z${rows.length}` } }); }
     if (range.endsWith(':clear')) { rows[Number(/!A(\d+)/.exec(range)![1]) - 1] = []; return reply({}); }
     if (init.method === 'PUT') { rows[Number(/!A(\d+)/.exec(range)![1]) - 1] = body.values[0]; return reply({}); }
     return reply({ values: rows.slice(1) });
@@ -69,14 +69,18 @@ describe('the Google Sheet', () => {
     main.set('Procedures', [['id', 'title']]);
     const { call } = await openWith(main);
     const link = main.get('Mosed')!.find((r) => r[0] === 'setup_link')![1];
+    const before = vi.mocked(fetch).mock.calls.length;
     const done = await call('POST', '/bootstrap', { token: link, mosedName: 'Chabad of the Beaches', name: 'Mendel', pin: '4821' });
     expect(done.status).toBe(200);
+    expect(vi.mocked(fetch).mock.calls.length - before).toBeLessThan(20); // Cloudflare caps the requests one call may make
     expect(main.get('Mosed')!.flat()).not.toContain('setup_link'); // used, so it is gone
     const cookie = done.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
     const snap = await call('GET', '/snapshot', undefined, cookie);
     expect(snap.status).toBe(200);
     const body = (await snap.json()) as any;
-    expect(body.roles).toHaveLength(14);
+    expect(body.roles).toHaveLength(16);
+    expect(body.items.map((i: any) => i.name)).toEqual(expect.arrayContaining(['JLI', 'Moshiach Education and Awareness', 'CKids', 'CTeen']));
+    expect(new Set(body.items.map((i: any) => i.id)).size).toBe(24);
     expect(body).toMatchObject({ positions: [], definitions: {} });
     expect(main.get('Roles')![0]).toContain('position_id');
     expect([...main.keys()]).toEqual(expect.arrayContaining(['Positions', 'Definitions', 'Systems']));

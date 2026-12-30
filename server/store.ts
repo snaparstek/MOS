@@ -4,6 +4,8 @@ import { TABS, type Row, type TabName } from './schema';
 export interface Store {
   list(tab: TabName): Promise<Row[]>;
   insert(tab: TabName, row: Row): Promise<Row>;
+  /** Many rows in one go. A Sheet takes them as a single request, which matters: a server call may only make so many. */
+  insertMany(tab: TabName, rows: Row[]): Promise<Row[]>;
   update(tab: TabName, id: string, patch: Row): Promise<Row>;
   remove(tab: TabName, id: string): Promise<void>;
   /** Create missing tabs and headers, where the store has such a thing. */
@@ -38,6 +40,11 @@ export class MemoryStore implements Store {
     if (this.rows(tab).some((x) => x.id === r.id)) throw new Error(`${tab}: id ${r.id} already exists`);
     this.rows(tab).push(r);
     return { ...r };
+  }
+  async insertMany(tab: TabName, rows: Row[]) {
+    const out: Row[] = [];
+    for (const row of rows) out.push(await this.insert(tab, row));
+    return out;
   }
   async update(tab: TabName, id: string, patch: Row) {
     const r = this.rows(tab).find((x) => x.id === id);

@@ -43,6 +43,13 @@ describe('calendar', () => {
     expect(q[3].end).toBe(fromHebrew(5787, 'Tamuz', 3)); // Gimmel Tammuz closes the year
     for (let i = 0; i < 3; i++) expect(new Date(q[i + 1].start).getTime() - new Date(q[i].end).getTime()).toBe(86400000);
   });
+  it('agrees with the runtime’s own Hebrew calendar', () => {
+    for (let d = Date.UTC(2024, 8, 1, 12); d < Date.UTC(2046, 10, 1); d += 86400000 * 5) {
+      const on = new Date(d).toISOString().slice(0, 10), h = toHebrew(on);
+      expect(fromHebrew(h.year, h.month, h.day)).toBe(on);
+    }
+    expect(() => fromHebrew(5787, 'Iyar', 30)).toThrow();
+  });
   it('finds the quarter of a date', () => {
     expect(quarterOn('2026-12-28')).toMatchObject({ year: 5787, quarter: 2 });
     expect(quarterOn('2026-08-01')).toMatchObject({ year: 5787, quarter: 1 });
@@ -211,6 +218,12 @@ describe('dashboard rules', () => {
     expect((await director('POST', '/rows/Goals', { item_id: weekly.id, year: '5787', quarter: '2', target: '10', counts: 'guests' })).status).toBe(400);
     expect((await director('POST', '/rows/Goals', { item_id: annual.id, year: '5787', quarter: '2', target: 'lots', counts: 'guests' })).status).toBe(400);
     expect((await director('POST', '/rows/Goals', { item_id: annual.id, year: '5787', quarter: '2', target: '60', counts: 'guests' })).status).toBe(200);
+    // Seasonal carries a number. As needed does not, unless it is a campaign.
+    const add = async (name: string, type: string, rhythm: string) => (await director('POST', '/rows/Items', { name, type, rhythm, role_id: role.id })).body.row?.id ?? (await director('GET', '/snapshot')).body.items.find((i: any) => i.name === name).id;
+    const goal = async (item_id: string) => (await director('POST', '/rows/Goals', { item_id, year: '5787', quarter: '2', target: '12', counts: 'students' })).status;
+    expect(await goal(await add('JLI course', 'Project', 'Seasonal'))).toBe(200);
+    expect(await goal(await add('Bris', 'System', 'As needed'))).toBe(400);
+    expect(await goal(await add('Sign-ups', 'Campaign', 'As needed'))).toBe(200);
     // A role cannot report to a role beneath it.
     const [a, b] = snap.roles;
     expect((await director('PATCH', `/rows/Roles/${b.id}`, { reports_to: a.id })).status).toBe(200);

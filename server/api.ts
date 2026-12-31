@@ -7,6 +7,11 @@ import * as auth from './auth';
 import { fromHebrew, hebrewYear, quarterOn, quartersOf, todayIn } from './calendar';
 import { seedStarterSet } from './seed';
 import { wording } from './terms';
+import { bad, HttpError } from './http';
+import { goalEligible } from './rules';
+import { liveItems, work, workSnapshot, type Ctx } from './work';
+import { community } from './community';
+import { workshop, workshopSnapshot } from './workshop';
 
 export interface Env {
   MAIN_SHEET_ID: string;
@@ -17,11 +22,6 @@ export interface Env {
   SETUP_TOKEN?: string; // optional: a setup code of your own. Without it the app makes one and leaves it in the Sheet
   TIME_ZONE?: string; // where the Mosed is; New York time if left out
 }
-
-class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
-}
-const bad = (message: string, status = 400) => new HttpError(status, message);
 
 const json = (body: unknown, status = 200, cookies: string[] = []) => {
   const headers = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -41,11 +41,12 @@ const DIRECTOR_TABS: Partial<Record<TabName, string[]>> = {
   Positions: ['name', 'holder_id'],
   Roles: ['name', 'department_id', 'reports_to', 'holder_id', 'temporary', 'position_id'],
   Items: ['name', 'type', 'rhythm', 'department_id', 'role_id', 'active', 'live_quarter', 'key_date', 'mission_doc'],
-  Goals: ['item_id', 'year', 'quarter', 'target', 'counts', 'kind', 'priority'],
+  Goals: ['item_id', 'year', 'quarter', 'target', 'counts', 'kind', 'priority', 'result'],
   Values: ['text', 'order'],
   Plans: ['horizon', 'text', 'year_added'],
+  Systems: ['title', 'steps', 'attached_kind', 'attached_id'],
 };
-const MOSED_KEYS = ['name', 'logo', 'color', 'vision', 'mission', 'slogan', 'pitch'];
+const MOSED_KEYS = ['name', 'logo', 'color', 'vision', 'mission', 'slogan', 'pitch', 'meeting_day', 'mission_builder'];
 
 /** A key date is a civil date (2027-03-23) or a Hebrew date that returns every year ("H:14 Adar"). */
 export function keyDateIn(year: number, keyDate: string): string | null {
@@ -103,15 +104,18 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
 
   const cookies = auth.readCookies(req);
   /** A brand-new Sheet has no tabs yet, and an older one may lack a new tab or use an old name: put that right, then carry on. */
+  const maxAge = method === 'GET' && !url.searchParams.has('fresh') ? 4000 : 0;
   const readTabs = async (...tabs: TabName[]) => {
-    const read = async () => { const out: Row[][] = []; for (const t of tabs) out.push(await store.list(t)); return out; };
+    const read = async () => { await store.preload?.(tabs, maxAge); const out: Row[][] = []; for (const t of tabs) out.push(await store.list(t)); return out; };
     try { return await read(); } catch (e) {
       if (!store.init) throw e;
       await store.init();
       return read();
     }
   };
-  const [people, mosedRows] = await readTabs('People', 'Mosed');
+  // A person who is signed in needs nearly everything, so it is all read in one request.
+  const everything = (method === 'GET' && path === '/snapshot') || (method !== 'GET' && !['/bootstrap', '/join', '/login', '/logout'].includes(path));
+  const [people, mosedRows] = everything ? await readTabs('People', 'Mosed', ...(Object.keys(TABS) as TabName[]).filter((t) => TABS[t].sheet === 'main' && t !== 'People' && t !== 'Mosed')) : await readTabs('People', 'Mosed');
   const sessionId = await auth.verify(env.SESSION_SECRET, 's', cookies.mos_s, now.getTime());
   const deviceId = await auth.verify(env.SESSION_SECRET, 'd', cookies.mos_d, now.getTime());
   const me = people.find((p) => p.id === sessionId && yes(p.active)) || null;
@@ -125,6 +129,8 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     for (const k of MOSED_KEYS) {
       if (typeof patch[k] !== 'string') continue;
       if (k === 'logo' && patch[k] && (!/^data:image\/(png|jpeg|webp);base64,/.test(patch[k] as string) || (patch[k] as string).length > 45000)) throw bad('That logo can’t be used. Try a PNG or JPG.');
+      if (k === 'meeting_day' && !/^[0-6]?$/.test(patch[k] as string)) throw bad('Choose a day.');
+      if (k === 'mission_builder' && patch[k] && !/^https:\/\//.test(patch[k] as string)) throw bad('Enter a link that starts with https://');
       if (k === 'color' && patch[k] && !/^#[0-9a-fA-F]{6}$/.test(patch[k] as string)) throw bad('Choose a color.');
       if (mosedRows.some((r) => r.id === k)) await store.update('Mosed', k, { value: patch[k] as string });
       else await store.insert('Mosed', { id: k, value: patch[k] as string });
@@ -153,7 +159,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     if (!auth.validPin(body.pin)) throw bad('Choose a PIN of 4 to 8 digits.');
     await setMosed({ name: body.mosedName.trim(), color: body.color || '#4A0F2B', logo: body.logo || '' });
     const director = await store.insert('People', {
-      name: body.name.trim(), kind: 'staff', email: String(body.email || ''), director: 'yes', active: 'yes', pin_hash: await auth.hashPin(body.pin), pin_fails: '0',
+      name: body.name.trim(), kind: 'staff', email: String(body.email || ''), director: 'yes', super: 'yes', active: 'yes', pin_hash: await auth.hashPin(body.pin), pin_fails: '0',
     });
     for (const r of links) await store.remove('Mosed', r.id); // the link works once
     if (body.starterSet !== false) await seedStarterSet(store, director.id, quarterOn(today).year);
@@ -195,26 +201,36 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
   // ---- Signed in ----
   if (!me) throw bad('Please sign in.', 401);
   const director = yes(me.director);
+  // The super director is above the directors and runs the workshop. Until one is named, it is whoever set the Mosed up.
+  const supers = people.filter((p) => yes(p.super) && yes(p.active));
+  const firstDirector = people.find((p) => yes(p.director) && yes(p.active));
+  const isSuper = (p: Row) => (supers.length ? supers.some((x) => x.id === p.id) : p.id === firstDirector?.id);
+  const superDirector = isSuper(me);
   const needDirector = () => { if (!director) throw bad('Only a director can change this.', 403); };
 
   if (method === 'GET' && path === '/snapshot') {
     const q = quarterOn(today, () => ({}));
     const overrides = await calendarFor(store, q.year);
     const current = quarterOn(today, (y) => (y === q.year ? overrides : {}));
-    const [positions, reworded] = await readTabs('Positions', 'Definitions');
+    const [positions, reworded] = [await store.list('Positions'), await store.list('Definitions')];
     const roles = await store.list('Roles');
     const holder = new Map(roles.map((r) => [r.id, r.holder_id]));
+    const nextYear = await calendarFor(store, current.year + 1);
+    const { items, next, root } = liveItems(await store.list('Items'), current.year, keyDateIn);
+    const owned = (i: Row) => ({ ...i, owner_id: holder.get(i.role_id) || '' });
     return json({
-      me: publicRow('People', me), director, mosed, today,
-      calendar: { year: current.year, quarter: current.quarter, quarters: quartersOf(current.year, overrides) },
+      me: publicRow('People', me), director, super_director: superDirector, mosed, today, now: now.getTime(),
+      calendar: { year: current.year, quarter: current.quarter, quarters: quartersOf(current.year, overrides), next: quartersOf(current.year + 1, nextYear), dates: overrides, next_dates: nextYear },
       values: await store.list('Values'), plans: await store.list('Plans'),
       departments: await store.list('Departments'),
-      people: people.filter((p) => yes(p.active)).map((p) => ({ ...publicRow('People', p), has_pin: yn(!!p.pin_hash), invited: yn(!!p.invite_hash && Number(p.invite_expires) > now.getTime()) })),
+      people: people.filter((p) => yes(p.active)).map((p) => ({ ...publicRow('People', p), super: yn(isSuper(p)), has_pin: yn(!!p.pin_hash), invited: yn(!!p.invite_hash && Number(p.invite_expires) > now.getTime()) })),
       roles, positions,
       definitions: Object.fromEntries(reworded.filter((r) => { const w = wording(r.id); return w && (director || !w.term.directorsOnly); }).map((r) => [r.id, r.text])),
       // The owner of an item is whoever holds its role.
-      items: (await store.list('Items')).map((i) => ({ ...i, owner_id: holder.get(i.role_id) || '', key_date_civil: keyDateIn(Number(i.year) || current.year, i.key_date) || '' })),
+      items: items.map(owned), next_items: next.map(owned),
       goals: await store.list('Goals'),
+      ...(await workSnapshot({ store, me, director, today }, root)),
+      workshop: await workshopSnapshot(store, me, director, (key) => keyDateIn(current.year, key), quartersOf(current.year, overrides)),
     });
   }
 
@@ -268,6 +284,11 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     if (typeof b.kind === 'string') { if (!PERSON_KINDS.includes(b.kind as any)) throw bad('Unknown kind of person.'); out.kind = b.kind; }
     if (typeof b.email === 'string') out.email = b.email.trim();
     if (typeof b.director === 'boolean') out.director = yn(b.director);
+    if (typeof b.super === 'boolean') {
+      if (!superDirector) throw bad('Only a super director can change this.', 403);
+      out.super = yn(b.super);
+      if (b.super) out.director = 'yes';
+    }
     if (typeof b.active === 'boolean') out.active = yn(b.active);
     return out;
   };
@@ -284,6 +305,9 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     if (method === 'POST' && seg[2] === 'invite') return json({ link: await invite(p.id) });
     if (method === 'PATCH' && seg.length === 2) {
       const f = personFields(body);
+      if (isSuper(p) && !superDirector) throw bad('Only a super director can change this person.', 403);
+      if (body.super === true && !supers.length && !isSuper(p)) await store.update('People', me.id, { super: 'yes' }); // naming a second one keeps the first
+      if (isSuper(p) && (f.super === 'no' || f.director === 'no' || f.active === 'no') && !supers.some((x) => x.id !== p.id)) throw bad('A Mosed needs at least one super director.');
       const directorsLeft = people.filter((x) => yes(x.director) && yes(x.active) && x.id !== p.id).length;
       if ((f.director === 'no' || f.active === 'no') && yes(p.director) && directorsLeft === 0) throw bad('A Mosed needs at least one director.');
       return json({ person: publicRow('People', await store.update('People', p.id, f)) });
@@ -324,7 +348,8 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     const allowed = DIRECTOR_TABS[tab]!;
     const patch: Row = {};
     for (const c of allowed) if (body[c] !== undefined) patch[c] = typeof body[c] === 'boolean' ? yn(body[c]) : String(body[c]).trim();
-    const existing = seg[2] ? await find(store, tab, seg[2]) : undefined;
+    const existing = seg[2] ? await find(store, tab, seg[2])
+      : tab === 'Goals' ? (await store.list('Goals')).find((g) => g.item_id === patch.item_id && g.year === patch.year && g.quarter === patch.quarter) : undefined; // an item has one goal a quarter
     if (seg[2] && !existing) throw bad('That row no longer exists.', 404);
 
     if (method === 'DELETE' && existing) {
@@ -332,7 +357,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
       if (tab === 'Departments' && ((await inUse('Roles', 'department_id')) || (await inUse('Items', 'department_id')))) throw bad('Move this department’s roles and items first.');
       if (tab === 'Roles' && ((await inUse('Items', 'role_id')) || (await inUse('Roles', 'reports_to')))) throw bad('Move this role’s items and the roles under it first.');
       if (tab === 'Positions') for (const r of await store.list('Roles')) if (r.position_id === existing.id) await store.update('Roles', r.id, { position_id: '' });
-      if (tab === 'Items') for (const g of await store.list('Goals')) if (g.item_id === existing.id) await store.remove('Goals', g.id);
+      if (tab === 'Items') for (const t of ['Goals', 'TemplateTasks', 'Recurrences'] as const) for (const g of await store.list(t)) if (g.item_id === existing.id) await store.remove(t, g.id);
       await store.remove(tab, existing.id);
       return json({ ok: true });
     }
@@ -360,6 +385,11 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
     return json({ row: saved });
   }
 
+  const ctx: Ctx = { store, me, director, superDirector, people, mosed, today, now, method, seg, body, civil: keyDateIn, calendar: (y) => calendarFor(store, y) };
+  for (const part of [work, community, workshop]) {
+    const out = await part(ctx);
+    if (out) return json(out);
+  }
   throw bad('Not found.', 404);
 }
 
@@ -397,6 +427,9 @@ async function validate(store: Store, tab: TabName, row: Row, selfId?: string) {
       }
     }
   }
+  if (tab === 'Systems' && !row.title) throw bad('A system needs a title.');
+  if (tab === 'Values' && !row.text) throw bad('Write the value.');
+  if (tab === 'Plans' && (!row.text || !['10', '3', '1'].includes(row.horizon))) throw bad('Write what goes in the plan.');
   if (tab === 'Items') {
     if (!row.name) throw bad('An item needs a name.');
     if (!ITEM_TYPES.includes(row.type as any)) throw bad('Choose the type of item.');
@@ -409,13 +442,11 @@ async function validate(store: Store, tab: TabName, row: Row, selfId?: string) {
   if (tab === 'Goals') {
     const item = (await store.list('Items')).find((r) => r.id === row.item_id);
     if (!item) throw bad('No such item.');
-    if (!goalEligible(item)) throw bad('Weekly and daily projects don’t have a goal number.');
+    if (!goalEligible(item)) throw bad('Weekly, daily and as-needed work doesn’t have a goal number.');
     if (!/^\d+(\.\d+)?$/.test(row.target || '')) throw bad('The goal must be a number.');
     if (!['1', '2', '3', '4'].includes(row.quarter)) throw bad('A goal belongs to a quarter.');
   }
 }
 
-/** Annual, monthly and one-time items carry a goal number. Weekly and daily projects run through their tasks. */
-export const goalEligible = (item: Row) => !(item.type === 'Project' && (item.rhythm === 'Weekly' || item.rhythm === 'Daily'));
-
+export { goalEligible };
 export { hebrewYear };

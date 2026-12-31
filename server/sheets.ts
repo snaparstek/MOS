@@ -46,9 +46,13 @@ const colLetter = (n: number) => {
   return s;
 };
 
+type Loaded = Array<{ row: Row; n: number }>;
+/** What this server read a moment ago. Only quick looks use it; anything that writes reads the Sheet anew. */
+const recent = new Map<string, { at: number; rows: Loaded }>();
+
 export class SheetsStore implements Store {
   // Rows read during this request, with the Sheet row number each sits on.
-  private cache = new Map<TabName, Array<{ row: Row; n: number }>>();
+  private cache = new Map<TabName, Loaded>();
 
   constructor(private env: Env) {}
 
@@ -66,19 +70,44 @@ export class SheetsStore implements Store {
     return res.json() as Promise<any>;
   }
 
-  private async load(tab: TabName) {
-    if (this.cache.has(tab)) return this.cache.get(tab)!;
+  /** The rows of a tab as Google returns them, each with the Sheet row it sits on. */
+  private parse(tab: TabName, values: unknown[][] = []) {
     const cols = TABS[tab].columns;
-    const json = await this.call(tab, `/values/${encodeURIComponent(`${tab}!A2:${colLetter(cols.length)}`)}?valueRenderOption=UNFORMATTED_VALUE`);
-    const rows: Array<{ row: Row; n: number }> = [];
-    ((json.values as unknown[][]) || []).forEach((v, i) => {
+    const rows: Loaded = [];
+    values.forEach((v, i) => {
       if (!v || v[0] === undefined || v[0] === '') return; // a blank line left by a delete
       const row: Row = {};
       cols.forEach((c, j) => (row[c] = v[j] === undefined || v[j] === null ? '' : String(v[j])));
       rows.push({ row, n: i + 2 });
     });
-    this.cache.set(tab, rows);
     return rows;
+  }
+  private range = (tab: TabName) => `${tab}!A2:${colLetter(TABS[tab].columns.length)}`;
+  private key = (tab: TabName) => `${this.sheetId(tab)}/${tab}`;
+
+  /** One request per Sheet, however many tabs. Google only allows so many reads a minute, and in a meeting every phone is looking. */
+  async preload(tabs: TabName[], maxAge = 0) {
+    const need = tabs.filter((t) => !this.cache.has(t)).filter((t) => {
+      const kept = maxAge ? recent.get(this.key(t)) : undefined;
+      if (!kept || Date.now() - kept.at > maxAge) return true;
+      this.cache.set(t, kept.rows);
+      return false;
+    });
+    for (const sheet of [MAIN, COMMUNITY] as const) {
+      const mine = need.filter((t) => TABS[t].sheet === sheet);
+      if (!mine.length) continue;
+      const json = await this.call(mine[0], `/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&${mine.map((t) => `ranges=${encodeURIComponent(this.range(t))}`).join('&')}`);
+      mine.forEach((t, i) => {
+        const rows = this.parse(t, json.valueRanges?.[i]?.values);
+        this.cache.set(t, rows);
+        recent.set(this.key(t), { at: Date.now(), rows: rows.map((x) => ({ ...x })) });
+      });
+    }
+  }
+
+  private async load(tab: TabName) {
+    if (!this.cache.has(tab)) await this.preload([tab]);
+    return this.cache.get(tab)!;
   }
 
   async list(tab: TabName) {
@@ -97,6 +126,7 @@ export class SheetsStore implements Store {
     const json = await this.call(tab, `/values/${encodeURIComponent(`${tab}!A1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
       method: 'POST', body: JSON.stringify({ values: add.map((r) => cols.map((c) => r[c])) }),
     });
+    recent.delete(this.key(tab));
     const m = /!A(\d+)/.exec(json.updates?.updatedRange || '');
     if (this.cache.has(tab) && m) add.forEach((row, i) => this.cache.get(tab)!.push({ row, n: Number(m[1]) + i }));
     else this.cache.delete(tab);
@@ -111,8 +141,22 @@ export class SheetsStore implements Store {
     await this.call(tab, `/values/${encodeURIComponent(`${tab}!A${hit.n}:${colLetter(cols.length)}${hit.n}`)}?valueInputOption=RAW`, {
       method: 'PUT', body: JSON.stringify({ values: [cols.map((c) => r[c])] }),
     });
+    recent.delete(this.key(tab));
     hit.row = r;
     return { ...r };
+  }
+
+  async updateMany(tab: TabName, patches: Array<{ id: string } & Row>) {
+    const rows = await this.load(tab);
+    const cols = TABS[tab].columns;
+    const hits = patches.flatMap((p) => { const hit = rows.find((x) => x.row.id === p.id); return hit ? [{ hit, r: clean(tab, { ...hit.row, ...p }) }] : []; });
+    if (!hits.length) return;
+    await this.call(tab, '/values:batchUpdate', {
+      method: 'POST',
+      body: JSON.stringify({ valueInputOption: 'RAW', data: hits.map(({ hit, r }) => ({ range: `${tab}!A${hit.n}:${colLetter(cols.length)}${hit.n}`, values: [cols.map((c) => r[c])] })) }),
+    });
+    recent.delete(this.key(tab));
+    hits.forEach(({ hit, r }) => { hit.row = r; });
   }
 
   /** Blank the row. Row numbers of other rows stay put, so two people writing at once cannot hit the wrong row. */
@@ -122,6 +166,7 @@ export class SheetsStore implements Store {
     if (!hit) return;
     const cols = TABS[tab].columns;
     await this.call(tab, `/values/${encodeURIComponent(`${tab}!A${hit.n}:${colLetter(cols.length)}${hit.n}`)}:clear`, { method: 'POST', body: '{}' });
+    recent.delete(this.key(tab));
     rows.splice(rows.indexOf(hit), 1);
   }
 

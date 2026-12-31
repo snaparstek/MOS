@@ -1,13 +1,21 @@
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, type Snapshot, type Status } from './api';
 import { accentVars, Logo, MOS_COLOR, MosMark } from './brand';
+import { Alignment, Hiring } from './pages/Alignment';
 import { Board } from './pages/Board';
+import { Community } from './pages/Community';
 import { Dashboard } from './pages/Dashboard';
-import { People } from './pages/People';
-import { Year } from './pages/Year';
 import { Definitions } from './pages/Definitions';
-import { BrandFields, Settings } from './pages/Settings';
-import { STARTER } from '../server/starter';
+import { Dreams } from './pages/Dreams';
+import { Meeting, Meetings } from './pages/Meeting';
+import { People } from './pages/People';
+import { Settings } from './pages/Settings';
+import { Structures } from './pages/Structures';
+import { Systems } from './pages/Systems';
+import { Issues, Tasks } from './pages/Tasks';
+import { Vision } from './pages/Vision';
+import { Workshop } from './pages/Workshop';
+import { Year } from './pages/Year';
 
 interface Ctx { snap: Snapshot; reload: () => Promise<void> }
 const SnapCtx = createContext<Ctx | null>(null);
@@ -23,15 +31,23 @@ function useHash() {
   return hash;
 }
 
-/** Runs an action, shows its error, and tells the caller when it is busy. */
+/** Changes go out one after the other, in the order they were made. */
+let line: Promise<unknown> = Promise.resolve();
+
+/** Runs an action, shows its error, and tells the caller when it is busy.
+ *  `save` is for a field that saves as you leave it: nothing is greyed out meanwhile, so the click that left the field still counts. */
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const run = useCallback(async (fn: () => Promise<unknown>) => {
-    setBusy(true); setError('');
-    try { await fn(); return true; } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; } finally { setBusy(false); }
+  const go = useCallback(async (fn: () => Promise<unknown>, quiet: boolean) => {
+    if (!quiet) setBusy(true);
+    setError('');
+    const mine = line.then(fn);
+    line = mine.catch(() => {});
+    try { await mine; return true; } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; } finally { if (!quiet) setBusy(false); }
   }, []);
-  return { busy, error, run, setError };
+  const run = useCallback((fn: () => Promise<unknown>) => go(fn, false), [go]), save = useCallback((fn: () => Promise<unknown>) => go(fn, true), [go]);
+  return { busy, error, run, save, setError };
 }
 
 export function PinField({ value, onChange, label, isNew, id = 'pin' }: { value: string; onChange: (v: string) => void; label: string; isNew?: boolean; id?: string }) {
@@ -52,43 +68,34 @@ function readDraft(): object {
   try { return JSON.parse(sessionStorage.getItem(DRAFT) || '{}'); } catch { return {}; }
 }
 
+/** The first screen of a new Mosed. Only the name and a PIN are asked for here: the workshop does the rest. */
 function Setup({ token, onDone }: { token: string; onDone: () => void }) {
-  const [f, setF] = useState(() => ({ mosedName: '', name: '', color: MOS_COLOR, logo: '', starterSet: true, ...readDraft(), pin: '' }));
+  const [f, setF] = useState(() => ({ mosedName: '', name: '', ...readDraft(), pin: '' }));
   const [code, setCode] = useState(token);
   const [askCode, setAskCode] = useState(!token);
   const { busy, error, run } = useAction();
   useEffect(() => { if (token) setCode(token); }, [token]);
   // What is typed here survives a refresh in this tab. The PIN is never kept.
-  useEffect(() => { try { sessionStorage.setItem(DRAFT, JSON.stringify({ ...f, pin: undefined })); } catch { /* private window */ } }, [f]);
+  useEffect(() => { try { sessionStorage.setItem(DRAFT, JSON.stringify({ mosedName: f.mosedName, name: f.name })); } catch { /* private window */ } }, [f]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
-      try { await api('POST', '/bootstrap', { ...f, token: code }); } catch (x) { if ((x as { status?: number }).status === 403) setAskCode(true); throw x; }
+      try { await api('POST', '/bootstrap', { ...f, token: code, starterSet: false }); } catch (x) { if ((x as { status?: number }).status === 403) setAskCode(true); throw x; }
       try { sessionStorage.removeItem(DRAFT); } catch { /* private window */ }
-      location.hash = '/board'; onDone();
+      location.hash = '/workshop'; onDone();
     });
   };
   return (
-    <div className="center" style={accentVars(f.color)}>
+    <div className="center">
       <form className="card" style={{ gap: 18 }} onSubmit={submit}>
         <MosMark size={48} />
-        <div><h1>Set up your Mosed</h1><p className="muted" style={{ margin: '4px 0 0' }}>You can change everything later in Settings.</p></div>
+        <div><h1>Set up your Mosed</h1><p className="muted" style={{ margin: '4px 0 0' }}>Start with these three. The rest is filled in with your team, in the workshop that opens next.</p></div>
         <label className="field"><span>Name of your Mosed</span><input value={f.mosedName} onChange={(e) => setF({ ...f, mosedName: e.target.value })} autoComplete="organization" required /></label>
-        <BrandFields value={f} onChange={(b) => setF({ ...f, ...b })} />
         <label className="field"><span>Your name</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" required /></label>
         <PinField label="Create a PIN" isNew value={f.pin} onChange={(pin) => setF({ ...f, pin })} />
-        <div className="choice">
-          <input id="starter" type="checkbox" checked={f.starterSet} onChange={(e) => setF({ ...f, starterSet: e.target.checked })} />
-          <div className="grow">
-            <label htmlFor="starter"><strong>Start with a typical Chabad House</strong><br /><span className="hint">Departments, roles, and projects, ready for you to edit.</span></label>
-            <details className="peek"><summary>See what’s included</summary>
-              <ul>{STARTER.map(([name, color, roles]) => <li key={name}><span className="stripe" style={{ background: color }} aria-hidden="true" /><span><strong>{name}</strong><br /><span className="muted">{roles.flatMap(([role, items]) => (items.length ? items.map((i) => i[0]) : [role])).join(', ')}</span></span></li>)}</ul>
-            </details>
-          </div>
-        </div>
         {askCode && <label className="field"><span>Setup code</span><input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} required /><span className="hint">It’s in your Mosed’s Google Sheet, on the tab named Mosed. You can paste the whole link.</span></label>}
         {error && <div className="err" role="alert">{error}</div>}
-        <button className="btn primary" style={{ minHeight: 46, fontSize: 15 }} disabled={busy}>{busy ? 'Setting up…' : 'Finish setup'}</button>
+        <button className="btn primary" style={{ minHeight: 46, fontSize: 15 }} disabled={busy}>{busy ? 'Setting up…' : 'Continue'}</button>
       </form>
     </div>
   );
@@ -132,13 +139,24 @@ function SignIn({ status, onDone }: { status: Status; onDone: () => void }) {
   );
 }
 
-const PAGES: Array<[path: string, label: string, directorOnly?: boolean]> = [
-  ['/board', 'My board'], ['/dashboard', 'Dashboard'], ['/definitions', 'Definitions'], ['/year', 'Year'], ['/people', 'People and roles'], ['/settings', 'Settings', true],
+type Page = [path: string, label: string, who?: 'director' | 'super'];
+const PAGES: Array<[group: string, pages: Page[]]> = [
+  ['', [['/board', 'My board'], ['/meetings', 'Meetings'], ['/tasks', 'Tasks'], ['/issues', 'Issues']]],
+  ['Our work', [['/dashboard', 'Dashboard'], ['/year', 'Year'], ['/vision', 'Vision and plans'], ['/dreams', 'Dream board']]],
+  ['Our people', [['/community', 'Community advancement'], ['/structures', 'Visual structures'], ['/people', 'People and roles'], ['/alignment', 'Alignment']]],
+  ['How we work', [['/definitions', 'Definitions'], ['/systems', 'Systems library'], ['/workshop', 'Workshop'], ['/settings', 'Settings', 'director']]],
 ];
+const ON_PHONE = ['/board', '/meetings', '/tasks', '/dashboard'];
+const HOME: Record<string, string> = { '/meeting': '/meetings', '/hiring': '/alignment', '/registry': '/dashboard' };
 
 function Shell({ hash, children }: { hash: string; children: ReactNode }) {
   const { snap, reload } = useSnap();
-  const current = '/' + hash.split('/')[1];
+  const [more, setMore] = useState(false);
+  useEffect(() => { setMore(false); scrollTo(0, 0); }, [hash]);
+  const at = '/' + hash.split('/')[1], current = HOME[at] || at, may = (p: Page) => !p[2] || (p[2] === 'super' ? snap.super_director : snap.director);
+  const link = ([path, label]: Page, cls = 'link') => <a key={path} className={cls} href={`#${path}`} aria-current={current === path ? 'page' : undefined}>{label}</a>;
+  const role = snap.super_director ? ' · Super director' : snap.director ? ' · Director' : '';
+  const out = async () => { await api('POST', '/logout', {}); await reload(); };
   return (
     <div className="shell">
       <nav className="nav" aria-label="Main">
@@ -146,14 +164,14 @@ function Shell({ hash, children }: { hash: string; children: ReactNode }) {
           <Logo src={snap.mosed.logo} />
           <span><strong>{snap.mosed.name}</strong><br /><span className="small muted">MOS</span></span>
         </div>
-        {PAGES.filter((p) => !p[2] || snap.director).map(([path, label]) => (
-          <a key={path} className="link" href={`#${path}`} aria-current={current === path ? 'page' : undefined}>{label}</a>
-        ))}
+        {PAGES.map(([group, pages]) => <div className="navgroup" key={group}>{group && <span className="small muted">{group}</span>}{pages.filter(may).map((p) => link(p))}</div>)}
         <div className="navfoot" style={{ marginTop: 'auto', padding: '12px 10px 0' }}>
-          <div className="small muted">{snap.me.name}{snap.director ? ' · Director' : ''}</div>
-          <button className="btn quiet" style={{ marginTop: 8, width: '100%' }} onClick={async () => { await api('POST', '/logout', {}); await reload(); }}>Sign out</button>
+          <div className="small muted">{snap.me.name}{role}</div>
+          <button className="btn quiet" style={{ marginTop: 8, width: '100%' }} onClick={out}>Sign out</button>
         </div>
+        <div className="navphone">{PAGES.flatMap((g) => g[1]).filter((p) => ON_PHONE.includes(p[0])).map((p) => link(p))}<button className="link" aria-expanded={more} aria-current={!ON_PHONE.includes(current) ? 'page' : undefined} onClick={() => setMore(!more)}>More</button></div>
       </nav>
+      {more && <div className="moremenu" role="dialog" aria-label="All pages"><div className="row"><h2 className="grow">{snap.mosed.name}</h2><button className="btn quiet" onClick={() => setMore(false)}>Close</button></div>{PAGES.map(([group, pages]) => <div key={group}>{group && <span className="small muted">{group}</span>}{pages.filter(may).map((p) => link(p))}</div>)}<div className="row small muted"><span className="grow">{snap.me.name}{role}</span><button className="btn quiet" onClick={out}>Sign out</button></div></div>}
       <main className="main">{children}</main>
     </div>
   );
@@ -162,6 +180,14 @@ function Shell({ hash, children }: { hash: string; children: ReactNode }) {
 function unescapeCode(s: string) {
   try { return decodeURIComponent(s).trim(); } catch { return s.trim(); }
 }
+
+const PAGE: Record<string, (arg: string | undefined, snap: Snapshot) => ReactNode> = {
+  dashboard: () => <Dashboard />, registry: () => <Dashboard />, year: () => <Year />, vision: () => <Vision />, dreams: () => <Dreams />,
+  meetings: () => <Meetings />, meeting: (id) => <Meeting key={id} id={id || ''} />, tasks: () => <Tasks />, issues: () => <Issues />,
+  community: () => <Community />, structures: () => <Structures />, people: () => <People />, alignment: () => <Alignment />, hiring: () => <Hiring />,
+  definitions: () => <Definitions />, systems: () => <Systems />, workshop: (part) => <Workshop key={part} part={part} />,
+  settings: (_, snap) => (snap.director ? <Settings /> : <Board />),
+};
 
 export function App() {
   const hash = useHash();
@@ -172,12 +198,22 @@ export function App() {
   const reload = useCallback(async () => {
     try {
       const s = await api<Status>('GET', '/status');
+      if (s.signedIn) setSnap(await api<Snapshot>('GET', '/snapshot?fresh=1'));
       setStatus(s);
-      setSnap(s.signedIn ? await api<Snapshot>('GET', '/snapshot') : null);
+      if (!s.signedIn) setSnap(null);
       setError('');
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }, []);
   useEffect(() => { reload(); }, [reload]);
+  // In a meeting or the workshop every screen follows along. Elsewhere it catches up when you come back to it.
+  const together = /^\/(meeting\/|workshop$)/.test(hash) && !!snap;
+  useEffect(() => {
+    if (!snap) return;
+    const look = async () => { if (document.hidden) return; try { setSnap(await api<Snapshot>('GET', '/snapshot')); } catch (e) { if ((e as { status?: number }).status === 401) reload(); } };
+    const t = together ? setInterval(look, 5000) : undefined;
+    document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', look); };
+  }, [together, !!snap, reload]);
 
   const color = snap?.mosed.color || status?.mosed.color;
   useEffect(() => { for (const [k, v] of Object.entries(accentVars(color || MOS_COLOR))) document.documentElement.style.setProperty(k, String(v)); }, [color]);
@@ -195,7 +231,7 @@ export function App() {
   return (
     <SnapCtx.Provider value={{ snap, reload }}>
       <Shell hash={hash}>
-        {page === 'dashboard' || page === 'registry' ? <Dashboard /> : page === 'definitions' ? <Definitions /> : page === 'year' ? <Year /> : page === 'people' ? <People /> : page === 'settings' && snap.director ? <Settings /> : <Board />}
+        {PAGE[page] ? PAGE[page](arg, snap) : <Board />}
       </Shell>
     </SnapCtx.Provider>
   );

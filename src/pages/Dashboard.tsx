@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { api, HEBREW_MONTHS, keyDateText, type Row } from '../api';
 import { useAction, useSnap } from '../App';
-import { ItemTags, carriesGoal, lookups, planningQuarter } from './shared';
+import { Debrief } from './Meeting';
+import { SystemSteps } from './Systems';
+import { AddTask, carriesGoal, ItemTags, lookups, offsetText, patternText, planningQuarter, RHYTHMS, TaskLine, Trend, TYPES } from './shared';
 
-const TYPES = ['Project', 'Infrastructure', 'Product', 'Campaign', 'System'];
-const RHYTHMS = ['Daily', 'Weekly', 'Monthly', 'Annual', 'One-time'];
 
 export function Dashboard() {
   const { snap } = useSnap();
@@ -91,7 +91,7 @@ function ItemWindow({ item, onClose }: { item?: Row; onClose: () => void }) {
 
         {item && (
           <section className="live col" style={{ gap: 8 }}>
-            <div className="row"><strong>This quarter</strong></div>
+            <div className="row"><strong className="grow">This quarter</strong>{carriesGoal(item) && <Trend itemId={item.id} />}</div>
             {carriesGoal(item)
               ? <div className="row"><span style={{ font: "600 26px 'Space Grotesk', sans-serif" }}>{goal?.target || '—'}</span><span className="muted">{goal?.counts || 'No goal set for Quarter ' + snap.calendar.quarter}</span>{goal?.priority === 'yes' && <span className="tag priority right">Priority</span>}</div>
               : <span className="muted">Runs on tasks, with no goal number.</span>}
@@ -155,6 +155,8 @@ function ItemWindow({ item, onClose }: { item?: Row; onClose: () => void }) {
           </section>
         )}
 
+        {item && <ItemWork item={item} />}
+
         {error && <div className="err" role="alert">{error}</div>}
         {can && (
           <div className="row">
@@ -164,5 +166,26 @@ function ItemWindow({ item, onClose }: { item?: Row; onClose: () => void }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** What goes on inside an item: its tasks, its routines, how it is done and how it went last time. */
+function ItemWork({ item }: { item: Row }) {
+  const { snap, reload } = useSnap();
+  const L = lookups(snap);
+  const { run } = useAction();
+  const tasks = snap.tasks.filter((t) => t.item_id === item.id && t.done !== 'yes' && t.personal !== 'yes' && t.source !== 'daily');
+  const routines = [...snap.recurrences.filter((r) => r.item_id === item.id).map((r) => ({ id: r.id, title: r.title, owner: r.owner_id, when: patternText(r.pattern) })), ...snap.templates.filter((r) => r.item_id === item.id).sort((a, b) => Number(a.offset_days) - Number(b.offset_days)).map((r) => ({ id: r.id, title: r.title, owner: r.usual_owner_id, when: offsetText(Number(r.offset_days)) }))];
+  const systems = snap.systems.filter((s) => (s.attached_kind === 'item' && s.attached_root === item.root) || (s.attached_kind === 'department' && s.attached_id === item.department_id));
+  const lastYear = item.copied_from ? snap.debriefs.find((d) => d.item_id === item.copied_from) : undefined;
+  const over = item.key_date_civil && item.key_date_civil < snap.today;
+  return (
+    <>
+      <section className="col" style={{ gap: 8 }}><h2>Tasks</h2>{tasks.length > 0 && <div className="list">{tasks.map((t) => <TaskLine key={t.id} task={t} />)}</div>}<div className="card"><AddTask itemId={item.id} /></div></section>
+      {routines.length > 0 && <section className="col" style={{ gap: 8 }}><div><h2>Template</h2><span className="small muted">The routines that come back with this item. They turn into tasks by themselves in the week they are due.</span></div><div className="list">{routines.map((r) => <div className="item" key={r.id}><span className="grow"><strong>{r.title}</strong><br /><span className="small muted">{L.name(r.owner) || L.name(item.owner_id)}</span></span><span className="tag plain">{r.when}</span><button className="x" aria-label={`Remove ${r.title}`} onClick={() => run(async () => { await api('DELETE', `/routines/${r.id}`); await reload(); })}>×</button></div>)}</div></section>}
+      {systems.length > 0 && <section className="card col" style={{ gap: 6 }}><h2>How we do it</h2>{systems.map((s) => <details className="peek" key={s.id}><summary>{s.title}</summary><SystemSteps system={s} /></details>)}</section>}
+      {lastYear && (lastYear.worked || lastYear.change) && <section className="card col" style={{ gap: 6 }}><h2>From last year</h2>{lastYear.worked && <span><strong>What worked:</strong> {lastYear.worked}</span>}{lastYear.change && <span><strong>What to change:</strong> {lastYear.change}</span>}</section>}
+      {over && <Debrief item={item} owner={L.name(item.owner_id)} />}
+    </>
   );
 }

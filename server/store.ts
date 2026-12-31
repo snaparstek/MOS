@@ -7,7 +7,11 @@ export interface Store {
   /** Many rows in one go. A Sheet takes them as a single request, which matters: a server call may only make so many. */
   insertMany(tab: TabName, rows: Row[]): Promise<Row[]>;
   update(tab: TabName, id: string, patch: Row): Promise<Row>;
+  /** Changes to many rows of one tab, in one go. */
+  updateMany(tab: TabName, patches: Array<{ id: string } & Row>): Promise<void>;
   remove(tab: TabName, id: string): Promise<void>;
+  /** Reads many tabs at once. `maxAge` lets a quick look reuse what was read a moment ago. */
+  preload?(tabs: TabName[], maxAge?: number): Promise<void>;
   /** Create missing tabs and headers, where the store has such a thing. */
   init?(): Promise<void>;
 }
@@ -17,6 +21,12 @@ export const newId = () => {
   crypto.getRandomValues(b);
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 };
+
+/** Names that are not on the list yet, each once, whatever their capitals. */
+export function freshNames(names: string[], had: string[]) {
+  const seen = new Set(had.map((n) => n.toLowerCase()));
+  return names.filter((n) => { const k = n.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+}
 
 /** Keep only the tab's own columns, as strings, in column order. */
 export function clean(tab: TabName, row: Record<string, unknown>): Row {
@@ -51,6 +61,9 @@ export class MemoryStore implements Store {
     if (!r) throw new Error(`${tab}: no row ${id}`);
     Object.assign(r, clean(tab, { ...r, ...patch, id }));
     return { ...r };
+  }
+  async updateMany(tab: TabName, patches: Array<{ id: string } & Row>) {
+    for (const p of patches) await this.update(tab, p.id, p);
   }
   async remove(tab: TabName, id: string) {
     const rows = this.rows(tab);

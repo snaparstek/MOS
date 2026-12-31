@@ -20,16 +20,34 @@ export function toHebrew(isoDate: string): HebrewDate {
 
 /** Civil ISO date of a Hebrew date. "Adar" in a leap year means Adar II, as for Purim. */
 export function fromHebrew(year: number, month: string, day: number): string {
-  // A Hebrew year starts in September or October of civil year (year - 3761).
-  const start = Date.UTC(year - 3761, 7, 15, 12);
-  for (let i = 0; i < 420; i++) {
-    const d = iso(new Date(start + i * 86400000));
-    const h = toHebrew(d);
-    if (h.year !== year || h.day !== day) continue;
-    if (h.month === month || (month === 'Adar' && h.month === 'Adar II')) return d;
+  const first = newYear(year), length = newYear(year + 1) - first, leap = isLeap(year);
+  const lengths: Array<[string, number]> = [
+    ['Tishri', 30], ['Heshvan', length % 10 === 5 ? 30 : 29], ['Kislev', length % 10 === 3 ? 29 : 30], ['Tevet', 29], ['Shevat', 30],
+    ...(leap ? [['Adar I', 30], ['Adar II', 29]] : [['Adar', 29]]) as Array<[string, number]>,
+    ['Nisan', 30], ['Iyar', 29], ['Sivan', 30], ['Tamuz', 29], ['Av', 30], ['Elul', 29],
+  ];
+  const name = month === 'Adar' && leap ? 'Adar II' : month;
+  let at = first;
+  for (const [m, n] of lengths) {
+    if (m === name) { if (day >= 1 && day <= n) return iso(new Date((at + day - 1) * 86400000)); break; }
+    at += n;
   }
   throw new Error(`No such Hebrew date: ${day} ${month} ${year}`);
 }
+
+const isLeap = (year: number) => (7 * year + 1) % 19 < 7;
+/** Days from the start of the count to the molad of Tishri, moved on where Rosh Hashanah may not fall. */
+function elapsed(year: number) {
+  const months = Math.floor((235 * year - 234) / 19), parts = 12084 + 13753 * months;
+  const day = months * 29 + Math.floor(parts / 25920);
+  return (3 * (day + 1)) % 7 < 3 ? day + 1 : day;
+}
+/** Rosh Hashanah, in days since January 1, 1970. Plain arithmetic: asking the runtime's calendar day by day is too slow for a small server. */
+function newYear(year: number) {
+  const before = elapsed(year - 1), now = elapsed(year), after = elapsed(year + 1);
+  return now + (after - now === 356 ? 2 : now - before === 382 ? 1 : 0) - EPOCH;
+}
+const EPOCH = 2092590;
 
 /** The Hebrew year a civil date falls in. */
 export const hebrewYear = (isoDate: string) => toHebrew(isoDate).year;

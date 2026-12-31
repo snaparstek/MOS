@@ -40,11 +40,11 @@ The app signs in to Google as a "service account": an identity that belongs to t
 ## 4. Set the Mosed up
 
 1. Open the site once. MOS makes a one-time setup link and puts it in the main Sheet, on the **Mosed** tab, beside `setup_link`.
-2. Open that link, or send it to whoever will be the first director. Only people who can open the Sheet can see it.
-3. Enter the Mosed's name, logo and main color, your own name and a PIN. You become the first director.
-4. Leave "Start with a typical Chabad House" ticked to begin from the starter set.
+2. Open that link, or send it to whoever will lead the workshop. Only people who can open the Sheet can see it.
+3. Enter the Mosed's name, your own name and a PIN.
+4. The workshop opens. The name, logo, color, values, people, departments and items are filled in there, together with the team. **Start from a typical Chabad House** on the list step brings in a starter list.
 
-The setup link works once and then disappears from the Sheet. After that, add each person under **People and roles** and send them the sign-in link the app gives you.
+Whoever opens the setup link becomes the **super director**, who leads the workshop and can edit it. The link works once and then disappears from the Sheet. After that, add each person under **People and roles** and send them the sign-in link the app gives you.
 
 ## If something goes wrong
 

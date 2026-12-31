@@ -1,10 +1,17 @@
 export type Row = Record<string, string>;
 
+export interface Quarter { year: number; quarter: number; start: string; end: string }
+export interface WorkshopStep { id: string; kind: string; title: string; text: string; minutes: number; examples: string; directorsOnly?: boolean; order: number; on: boolean; own: boolean; changed: boolean }
+
 export interface Snapshot {
-  me: Row; director: boolean; mosed: Record<string, string>; today: string;
-  calendar: { year: number; quarter: number; quarters: Array<{ year: number; quarter: number; start: string; end: string }> };
+  me: Row; director: boolean; super_director: boolean; mosed: Record<string, string>; today: string; now: number;
+  calendar: { year: number; quarter: number; quarters: Quarter[]; next: Quarter[]; dates: Record<string, string>; next_dates: Record<string, string> };
   values: Row[]; plans: Row[]; departments: Row[]; people: Row[]; roles: Row[]; positions: Row[]; items: Row[]; goals: Row[];
+  next_items: Row[];
   definitions: Record<string, string>; // only the terms this Mosed has reworded
+  tasks: Row[]; subtasks: Row[]; templates: Row[]; recurrences: Row[]; meetings: Row[]; checkins: Row[]; meeting_ratings: Row[];
+  issues: Row[]; debriefs: Row[]; dreams: Row[]; systems: Row[]; ratings: Row[]; candidates: Row[]; candidate_ratings: Row[];
+  workshop: { steps: WorkshopStep[]; state: Record<string, string>; cards: Row[]; answers: Row[] };
 }
 export interface Status { needsSetup: boolean; signedIn: boolean; rememberedName: string | null; mosed: { name: string; logo: string; color: string } }
 
@@ -39,4 +46,16 @@ export function keyDateText(item: Row) {
   if (!item.key_date) return '';
   const m = /^H:(\d+) (.+)$/.exec(item.key_date);
   return m ? `${m[1]} ${monthLabel(m[2])} · ${civil(item.key_date_civil)}` : `${civil(item.key_date)} · ${hebrew(item.key_date)}`;
+}
+
+const shortFmt = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const dayFmt = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' });
+export const short = (iso: string) => (iso ? shortFmt.format(new Date(iso + 'T12:00:00Z')) : '');
+export const weekdayName = (iso: string) => dayFmt.format(new Date(iso + 'T12:00:00Z'));
+export const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
+/** A key date the way people say it: "14 Adar" or "May 31". */
+export function dateName(key: string) {
+  const m = /^H:(\d+) (.+)$/.exec(key);
+  return m ? `${m[1]} ${monthLabel(m[2])}` : key ? short(key) : '';
 }

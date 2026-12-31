@@ -10,6 +10,7 @@ export const TERMS: Record<string, Term> = {
   role: t('Role', 'role', 'A collection of ownerships that are similar in nature.', ''),
   position: t('Position', 'position', 'A constellation of roles held together by one person.', ''),
   department: t('Department', 'department', 'A major division of the Mosed, with its own owner and color. Every project sits in one.', 'Youth, owned by Rivky.'),
+  superdirector: t('Super director', 'summit', 'Sets the Mosed up, leads its workshop and decides how the workshop goes. Sits above the directors.', 'Mendel opens the workshop for a new Mosed.'),
   director: t('Director', 'director', 'One of the people who lead the Mosed. Directors decide who holds which role and have the final call.', 'Mendel and Chaya.'),
   temporary: t('Temporary role', 'temp', 'A role its holder is looking to hand to someone else.', 'Mendel runs Communications until someone else can take it.'),
 
@@ -44,7 +45,7 @@ export const TERMS: Record<string, Term> = {
   plan1: t('1-year plan', 'one', 'The calendar for the year, locked in at the annual summit.', 'A teen night every month, starting after Tishrei.'),
   goal: t('Goal', 'goal', 'The actual number a project must reach by the end of the quarter.', '20 teens at teen night.'),
 
-  rhythm: t('Rhythm', 'rhythm', 'How often a project comes around: daily, weekly, monthly, annually or one time.', 'Friday night dinner is weekly. The Purim party is annual.'),
+  rhythm: t('Rhythm', 'rhythm', 'How often an item comes around: daily, weekly, monthly, seasonal, annual, one-time or as needed. Seasonal runs for part of the year, then rests. As needed has no schedule and starts when someone needs it.', 'Friday night dinner is weekly. JLI is seasonal. A bris is as needed.'),
   keydate: t('Key date', 'date', 'The day it happens. It can be a Hebrew date, an English date or a Chabad date.', 'Purim party: 14 Adar.'),
   quarter: t('Quarter', 'quarterly', 'One of four parts of the year. Each one closes after a big event, so the team can regroup.', ''),
   planning: t('Planning number', 'plan', 'A goal for the preparation itself, set in the quarter before the event.', 'Purim party: 10 sponsors by the end of Quarter 2.'),

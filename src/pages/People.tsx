@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, type Row } from '../api';
 import { useAction, useSnap } from '../App';
+import { PeopleTabs } from './Structures';
 import { lookups } from './shared';
 
 const KINDS = ['staff', 'volunteer', 'lay leader', 'donor'];
@@ -23,6 +24,7 @@ export function People() {
   return (
     <>
       <div className="head"><div><h1>People and roles</h1><span className="muted">{snap.people.length} people · {snap.positions.length} {snap.positions.length === 1 ? 'position' : 'positions'} · {snap.roles.length} roles · {snap.roles.filter((r) => !r.holder_id).length} open</span></div></div>
+      <PeopleTabs at="people" />
       {error && <div className="err" role="alert">{error}</div>}
       {link && (
         <div className="note col" style={{ gap: 6 }}>
@@ -37,8 +39,9 @@ export function People() {
         <div className="list">
           {snap.people.map((p) => (
             <div className="item wraps" key={p.id}>
-              <span className="grow"><strong>{p.name}</strong> <span className="muted">· {kindLabel(p.kind)}</span> {p.director === 'yes' && <span className="tag priority">Director</span>}<br />{snap.positions.some((x) => x.holder_id === p.id) && <><span className="small"><strong>{snap.positions.filter((x) => x.holder_id === p.id).map((x) => x.name).join(', ')}</strong></span><br /></>}<span className="small muted">{snap.roles.filter((r) => r.holder_id === p.id).map((r) => r.name).join(', ') || 'No roles yet'}</span></span>
+              <span className="grow"><strong>{p.name}</strong> <span className="muted">· {kindLabel(p.kind)}</span> {p.super === 'yes' ? <span className="tag super">Super director</span> : p.director === 'yes' && <span className="tag priority">Director</span>}<br />{snap.positions.some((x) => x.holder_id === p.id) && <><span className="small"><strong>{snap.positions.filter((x) => x.holder_id === p.id).map((x) => x.name).join(', ')}</strong></span><br /></>}<span className="small muted">{snap.roles.filter((r) => r.holder_id === p.id).map((r) => r.name).join(', ') || 'No roles yet'}</span></span>
               <span className="small muted">{p.has_pin === 'yes' ? 'Joined' : p.invited === 'yes' ? 'Invited' : 'Not invited yet'}</span>
+              {(can && p.super !== 'yes' && p.id !== snap.me.id || snap.super_director && p.id !== snap.me.id) && <select className="input" style={{ width: 150 }} aria-label={`Access for ${p.name}`} disabled={busy} value={p.super === 'yes' ? 'super' : p.director === 'yes' ? 'director' : 'team'} onChange={(e) => act(() => api('PATCH', `/people/${p.id}`, { director: e.target.value !== 'team', ...(snap.super_director ? { super: e.target.value === 'super' } : {}) }))}><option value="team">Team member</option><option value="director">Director</option>{snap.super_director && <option value="super">Super director</option>}</select>}
               {can && <button className="btn quiet" disabled={busy} onClick={() => run(async () => { const r = await api('POST', `/people/${p.id}/invite`); setLink({ name: p.name, url: r.link }); await reload(); })}>New sign-in link</button>}
             </div>
           ))}

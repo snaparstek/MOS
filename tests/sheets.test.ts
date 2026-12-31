@@ -25,8 +25,13 @@ function fakeGoogle(sheets: Record<string, Map<string, unknown[][]>>) {
       }
       return reply({});
     }
+    if (rest === '/values:batchGet') {
+      const ranges = url.searchParams.getAll('ranges');
+      if (ranges.some((r) => !tabs.has(r.split('!')[0]))) return reply({ error: { message: 'Unable to parse range' } }, 400);
+      return reply({ valueRanges: ranges.map((r) => ({ values: tabs.get(r.split('!')[0])!.slice(1) })) });
+    }
     if (rest === '/values:batchUpdate') {
-      for (const d of body.data) tabs.get(d.range.split('!')[0])![0] = d.values[0];
+      for (const d of body.data) tabs.get(d.range.split('!')[0])![Number(/!A(\d+)/.exec(d.range)![1]) - 1] = d.values[0];
       return reply({});
     }
     const range = decodeURIComponent(rest.replace('/values/', ''));
@@ -41,12 +46,13 @@ function fakeGoogle(sheets: Record<string, Map<string, unknown[][]>>) {
 
 const names = (s: string) => (Object.keys(TABS) as TabName[]).filter((k) => TABS[k].sheet === s);
 
+let opened = 0;
 async function openWith(main: Map<string, unknown[][]>) {
   const { privateKey } = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
   const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey) as ArrayBuffer).toString('base64')}\n-----END PRIVATE KEY-----`;
-  const env: Env = { MAIN_SHEET_ID: 'main', COMMUNITY_SHEET_ID: 'community', GOOGLE_CLIENT_EMAIL: 'x@test', GOOGLE_PRIVATE_KEY: pem, SESSION_SECRET: 's' };
+  const env: Env = { MAIN_SHEET_ID: `main${++opened}`, COMMUNITY_SHEET_ID: `community${opened}`, GOOGLE_CLIENT_EMAIL: 'x@test', GOOGLE_PRIVATE_KEY: pem, SESSION_SECRET: 's' };
   const community = new Map<string, unknown[][]>(names(COMMUNITY).map((k) => [k, [TABS[k].columns]]));
-  vi.stubGlobal('fetch', fakeGoogle({ main, community }));
+  vi.stubGlobal('fetch', fakeGoogle({ [env.MAIN_SHEET_ID]: main, [env.COMMUNITY_SHEET_ID]: community }));
   const call = (method: string, path: string, body?: unknown, cookie = '') => handle(new Request(`https://mos.test/api${path}`, { method, headers: { 'x-mos': '1', cookie }, body: body ? JSON.stringify(body) : undefined }), env, new SheetsStore(env));
   const res = await call('GET', '/status');
   return { status: res.status, body: (await res.json()) as any, main, names, call };

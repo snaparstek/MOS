@@ -99,14 +99,14 @@ interface Section { id: string; title: string; lead: string; ids: string[]; show
 const SECTIONS: Section[] = [
   {
     id: 'responsible', title: 'Who is responsible', lead: 'From one responsibility, to a group of them, to the person who carries the groups.',
-    ids: ['owner', 'role', 'position', 'department', 'director', 'temporary'], shown: ['owner', 'role', 'position'], join: '>',
+    ids: ['owner', 'role', 'position', 'department', 'superdirector', 'director', 'temporary'], shown: ['owner', 'role', 'position'], join: '>',
     body: <>
       <Flow>{[
         <Card key="o" id="owner" dark rule="Every project has an owner and every task has an owner. Nothing is ownerless."><Example rows={[['Pesach Seder', 'Project', 'Chaya'], ['Book the caterer', 'Task', 'Yossi']]} /></Card>,
         <Card key="r" id="role" dark rule="Take on the role and you own everything inside it."><Example title="Yom Tov meals" rows={[['Pesach Seder'], ['Rosh Hashanah dinner']]} /></Card>,
         <Card key="p" id="position" dark rule="A position belongs to a person. One person can hold several positions."><Example title="Program director" who="Chaya" rows={[['Yom Tov meals'], ['Women’s programs'], ['Newcomers']]} /></Card>,
       ]}</Flow>
-      <Grid ids={['department', 'director', 'temporary']} />
+      <Grid ids={['department', 'superdirector', 'director', 'temporary']} />
     </>,
   },
   {

@@ -16,10 +16,12 @@ No data and no secrets are kept in this repository.
 | Dashboard, item window, key dates and quarters, Year | Built |
 | Board of Definitions, with wording each Mosed can change | Built |
 | People, positions, departments and roles (list view) | Built |
-| Weekly meeting, tasks, issues | Next |
-| Quarterly meeting, annual summit, plans, dream board | Later |
-| Community advancement: the community database, touches, levels, charts | Later |
-| Visual structures (the flow chart of roles and positions), alignment, hiring, Systems library | Later |
+| Weekly meeting, tasks, routines, issues, debriefs | Built |
+| Quarterly meeting, annual summit, three plans, dream board | Built |
+| Community advancement: the community database, touches, levels, charts | Built |
+| Visual structures, alignment, hiring, Systems library | Built |
+| Workshop, which sets the Mosed up, with an editor for the super director | Built |
+| Connections: CRM, campaign system, outside task list, Google Calendar sync | Later |
 
 ## Layout
 
@@ -32,7 +34,10 @@ server/     the API, free of any hosting framework
   auth.ts       invite links, PINs, remembered phones
   calendar.ts   Hebrew dates and the four quarters
   api.ts        every route and rule
-  seed.ts       the starter set loaded at setup
+  seed.ts       writes the starter set (starter.ts) into an empty Mosed
+  work.ts       tasks, routines, meetings, issues, dreams, ratings, the annual lock
+  community.ts  community advancement; directors only, apart from names and touches
+  workshop.ts   the workshop; workshop-steps.ts holds the steps MOS comes with
 functions/  the Cloudflare Pages wrapper around the API
 src/        the React front-end
 tests/      server tests

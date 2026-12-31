@@ -7,7 +7,8 @@ export function Year() {
   const L = lookups(snap);
   const active = snap.items.filter((i) => i.active === 'yes');
   const allYear = active.filter((i) => ['Weekly', 'Daily', 'Monthly'].includes(i.rhythm));
-  const dated = active.filter((i) => !allYear.includes(i));
+  const onCall = active.filter((i) => i.rhythm === 'As needed' && !i.live_quarter);
+  const dated = active.filter((i) => !allYear.includes(i) && !onCall.includes(i));
   const chip = (i: (typeof active)[number], planned = false) => (
     <div className={`chip${planned ? ' planned' : ''}`} key={i.id + planned}><span className="stripe" style={{ background: L.color(i), minHeight: 18 }} aria-hidden="true" /><span>{i.name}</span></div>
   );
@@ -31,6 +32,7 @@ export function Year() {
         })}
       </div>
       {allYear.length > 0 && <section className="card row"><strong>All year</strong>{allYear.map((i) => <span className="chip" key={i.id}><span className="stripe" style={{ background: L.color(i), minHeight: 18 }} aria-hidden="true" />{i.name} · {i.rhythm.toLowerCase()}</span>)}</section>}
+      {onCall.length > 0 && <section className="card row"><strong>As needed</strong>{onCall.map((i) => <span className="chip" key={i.id}><span className="stripe" style={{ background: L.color(i), minHeight: 18 }} aria-hidden="true" />{i.name}</span>)}</section>}
       {dated.some((i) => !i.live_quarter) && <div className="note"><strong>Not scheduled yet:</strong> {dated.filter((i) => !i.live_quarter).map((i) => i.name).join(', ')}. Add a key date to place them in a quarter.</div>}
     </>
   );

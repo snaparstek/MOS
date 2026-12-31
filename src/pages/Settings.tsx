@@ -120,7 +120,7 @@ function You() {
 
 export function Settings() {
   const { snap, reload } = useSnap();
-  const [f, setF] = useState({ name: snap.mosed.name, logo: snap.mosed.logo, color: snap.mosed.color || MOS_COLOR });
+  const [f, setF] = useState({ name: snap.mosed.name, logo: snap.mosed.logo, color: snap.mosed.color || MOS_COLOR, meeting_day: snap.mosed.meeting_day || '1', mission_builder: snap.mosed.mission_builder || '' });
   const [saved, setSaved] = useState(false);
   const { busy, error, run } = useAction();
   const save = () => run(async () => { await api('PUT', '/mosed', f); await reload(); setSaved(true); });
@@ -131,6 +131,8 @@ export function Settings() {
         <h2>Your Mosed</h2>
         <label className="field"><span>Name</span><input value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setSaved(false); }} /></label>
         <BrandFields value={f} onChange={(b) => { setF({ ...f, ...b }); setSaved(false); }} />
+        <label className="field"><span>Day of the weekly meeting</span><select value={f.meeting_day} onChange={(e) => { setF({ ...f, meeting_day: e.target.value }); setSaved(false); }}>{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((d, i) => <option key={d} value={i}>{d}</option>)}</select><span className="hint">Tasks come back on this day.</span></label>
+        <label className="field"><span>Mission Doc builder</span><input type="url" placeholder="Paste its link" value={f.mission_builder} onChange={(e) => { setF({ ...f, mission_builder: e.target.value }); setSaved(false); }} /></label>
         <div className="field"><span>Preview</span><div className="row" aria-hidden="true"><span className="btn primary">Button</span><span className="btn">Button</span><span className="pill" aria-pressed="true" style={{ display: 'inline-flex', alignItems: 'center' }}>Selected</span><span className="tag priority">Priority</span><span style={{ color: 'var(--accent-text)', textDecoration: 'underline' }}>Link</span></div></div>
         {error && <div className="err" role="alert">{error}</div>}
         <div className="row"><button className="btn primary" disabled={busy} onClick={save}>Save changes</button>{saved && <span className="small" role="status" style={{ color: 'var(--on)' }}>Saved</span>}</div>

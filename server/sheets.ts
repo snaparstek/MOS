@@ -48,6 +48,9 @@ const colLetter = (n: number) => {
 
 /** How long to wait before asking again, in milliseconds. */
 export const SLOW_DOWN = [800, 2000, 5000, 9000];
+/** Columns that hold a date. Typed into the Sheet by hand, Google keeps one as a count of days since December 30, 1899. */
+const DATES = new Set(['key_date', 'calendar', 'date', 'day', 'due_meeting', 'start', 'created', 'done_at']);
+const dayOf = (n: number) => new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000).toISOString().slice(0, 10);
 type Loaded = Array<{ row: Row; n: number }>;
 /** What this server read a moment ago. Only quick looks use it; anything that writes reads the Sheet anew. */
 const recent = new Map<string, { at: number; rows: Loaded }>();
@@ -82,7 +85,7 @@ export class SheetsStore implements Store {
     values.forEach((v, i) => {
       if (!v || v[0] === undefined || v[0] === '') return; // a blank line left by a delete
       const row: Row = {};
-      cols.forEach((c, j) => (row[c] = v[j] === undefined || v[j] === null ? '' : String(v[j])));
+      cols.forEach((c, j) => (row[c] = v[j] === undefined || v[j] === null ? '' : typeof v[j] === 'number' && DATES.has(c) ? dayOf(v[j] as number) : String(v[j])));
       rows.push({ row, n: i + 2 });
     });
     return rows;

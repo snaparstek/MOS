@@ -56,7 +56,7 @@ async function openWith(main: Map<string, unknown[][]>) {
   vi.stubGlobal('fetch', fakeGoogle({ [env.MAIN_SHEET_ID]: main, [env.COMMUNITY_SHEET_ID]: community }));
   const call = (method: string, path: string, body?: unknown, cookie = '') => handle(new Request(`https://mos.test/api${path}`, { method, headers: { 'x-mos': '1', cookie }, body: body ? JSON.stringify(body) : undefined }), env, new SheetsStore(env));
   const res = await call('GET', '/status');
-  return { status: res.status, body: (await res.json()) as any, main, names, call };
+  return { status: res.status, body: (await res.json()) as any, main, names, call, env };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -130,5 +130,11 @@ describe('the Google Sheet', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect((await again).status).toBe(200);
     vi.useRealTimers();
+  });
+  it('reads a date that was typed into the Sheet by hand', async () => {
+    const main = new Map<string, unknown[][]>(names(MAIN).map((k) => [k, [TABS[k].columns]]));
+    main.get('Calendar')!.push(['5787:q1_start', 5787, 'q1_start', 46538]);
+    const { env } = await openWith(main);
+    expect(await new SheetsStore(env).list('Calendar')).toEqual([{ id: '5787:q1_start', year: '5787', key: 'q1_start', date: '2027-05-31' }]);
   });
 });

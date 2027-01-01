@@ -108,7 +108,7 @@ describe('the quarter and the year', () => {
   it('raises what stayed off track, and locks next year', async () => {
     const { lead, snap, day } = await open();
     let s = await snap();
-    const purim = s.items.find((i: any) => i.name === 'Purim party'), lag = s.items.find((i: any) => i.name === 'Lag BaOmer parade');
+    const purim = s.items.find((i: any) => i.name === 'Purim party'), lag = s.items.find((i: any) => i.name === 'Lag BaOmer barbecue');
     const m = (await lead('POST', '/meetings', { type: 'weekly' })).body.row;
     await lead('POST', `/meetings/${m.id}/checkin`, { answers: { [purim.id]: 'off', [lag.id]: 'on' } });
     await lead('POST', `/meetings/${m.id}/close`);
@@ -119,7 +119,7 @@ describe('the quarter and the year', () => {
     expect((await snap()).issues.map((i: any) => i.text)).toEqual(['Purim party stayed off track to the end of Quarter 2']);
     await lead('POST', '/routines', { title: 'Order masks', item_id: purim.id, offset_days: -30 });
     expect((await lead('PUT', '/calendar/5788', { dates: { q2_start: '2027-07-01' } })).status).toBe(400);
-    expect((await lead('POST', '/summit/lock', { off: [lag.id] })).body).toMatchObject({ copied: 11, year: 5788 });
+    expect((await lead('POST', '/summit/lock', { off: [lag.id] })).body).toMatchObject({ copied: s.items.filter((i: any) => i.rhythm === 'Annual').length - 1, year: 5788 });
     expect((await lead('POST', '/summit/lock', { off: [lag.id] })).body.copied).toBe(0);
     s = await snap();
     expect(s.items.some((i: any) => i.year === '5788')).toBe(false); // next year waits for its year
@@ -129,7 +129,7 @@ describe('the quarter and the year', () => {
     s = await snap();
     expect(s.calendar.year).toBe(5788);
     expect(s.items.filter((i: any) => i.name === 'Purim party')).toHaveLength(1);
-    expect(s.items.some((i: any) => i.name === 'Lag BaOmer parade')).toBe(false);
+    expect(s.items.some((i: any) => i.name === 'Lag BaOmer barbecue')).toBe(false);
     expect(s.items.some((i: any) => i.name === 'Friday night dinner')).toBe(true);
     expect(s.templates.filter((t: any) => t.title === 'Order masks')).toHaveLength(2);
   });
@@ -181,14 +181,15 @@ describe('the workshop', () => {
     let steps = (await snap()).workshop.steps;
     expect(steps.find((s: any) => s.id === 'list')).toMatchObject({ title: 'What we do', minutes: 20, changed: true, kind: 'list' });
     const own = steps.find((s: any) => s.own);
-    expect(own).toMatchObject({ kind: 'talk', on: true });
+    expect(own).toMatchObject({ kind: 'talk', on: true, phase: 1 });
+    expect(steps.map((s: any) => s.phase)).toEqual([...steps.map((s: any) => s.phase)].sort()); // the vision, and then the structure
     await lead('PUT', '/workshop/steps/order', { ids: [own.id, ...steps.filter((s: any) => !s.own).map((s: any) => s.id)] });
     await lead('PATCH', '/workshop/steps/dates', { on: false });
     steps = (await snap()).workshop.steps;
     expect(steps[0].id).toBe(own.id);
-    expect(steps.find((s: any) => s.id === 'dates')).toMatchObject({ on: false, title: 'Dates' });
+    expect(steps.find((s: any) => s.id === 'dates')).toMatchObject({ on: false, title: 'Which quarter?' });
     await lead('DELETE', '/workshop/steps/list');
-    expect((await snap()).workshop.steps.find((s: any) => s.id === 'list').title).toBe('Our list');
+    expect((await snap()).workshop.steps.find((s: any) => s.id === 'list').title).toBe('Ten, ten and ten');
   });
   it('sets the Mosed up from what the team agrees on', async () => {
     const { lead, chaya, yossi, snap } = await open(false);
@@ -223,5 +224,93 @@ describe('the workshop', () => {
     await lead('PATCH', `/workshop/cards/${purim.id}`, { owner_id: chaya.id, position: '' });
     expect((await lead('POST', '/workshop/apply')).body).toMatchObject({ items: 0, roles: 0 });
     expect((await snap()).items.find((i: any) => i.name === 'Hebrew School').owner_id).toBe(chaya.id);
+  });
+  it('moves a step to the other phase, and keeps a field that was emptied empty', async () => {
+    const { lead, yossi, snap } = await open(false);
+    const steps = (await snap()).workshop.steps, team = steps.find((s: any) => s.id === 'team'), rest = steps.filter((s: any) => s.id !== 'team');
+    await lead('PUT', '/workshop/steps/order', { ids: [team, ...rest].map((s: any) => s.id), phases: [1, ...rest.map((s: any) => s.phase)] });
+    expect((await snap()).workshop.steps[0]).toMatchObject({ id: 'team', phase: 1, title: 'Get the app' });
+    await lead('PATCH', '/workshop/steps/vision', { checks: '', notes: 'Breathe.' });
+    expect((await snap()).workshop.steps.find((s: any) => s.id === 'vision')).toMatchObject({ checks: '', notes: 'Breathe.' });
+    // The notes are for the one who leads.
+    expect((await snap(yossi)).workshop.steps.every((s: any) => s.notes === '')).toBe(true);
+    expect((await snap(yossi)).workshop.steps.find((s: any) => s.id === 'mission').prompts).toContain('We exist so that');
+  });
+  it('gets from everything we could say to the three to seven we live by', async () => {
+    const { lead, chaya, yossi, snap } = await open(false);
+    const warm = (await lead('POST', '/rows/Values', { text: 'Warmth', order: '1' })).body.row;
+    await lead('PUT', '/workshop/state', { status: 'running', step: 'values' });
+    await yossi('POST', '/workshop/cards', { list: 'idea', card_id: 'values', note: 'people', text: 'Always says yes' });
+    const pick = (who: any, w: string, value = 'yes') => who('POST', '/workshop/answers', { card_id: `v:${w}`, question: 'pick', value });
+    for (const w of ['Warmth', 'Kindness', 'Simcha', 'Always says yes', 'Courage', 'Focus', 'Growth', 'Trust', 'Unity', 'Calm']) expect((await pick(yossi, w)).status).toBe(200);
+    expect((await pick(yossi, 'Humor')).status).toBe(400); // ten is the most
+    await pick(yossi, 'Calm', ''); // taken back
+    await pick(chaya, 'Kindness'); await pick(chaya, 'Simcha');
+    expect((await yossi('POST', '/workshop/values/gather')).status).toBe(403);
+    expect((await lead('POST', '/workshop/values/gather')).body.added).toBe(9);
+    expect((await lead('POST', '/workshop/values/gather')).body.added).toBe(0);
+    const word = async (t: string) => (await snap()).workshop.cards.find((c: any) => c.list === 'value' && c.text === t);
+    expect((await word('Kindness')).note).toBe('We go out of our way');
+    await lead('PATCH', `/workshop/cards/${(await word('Warmth')).id}`, { card_id: (await word('Kindness')).id });
+    const vote = async (who: any, w: string) => (await who('POST', '/workshop/answers', { card_id: (await word(w)).id, question: 'vote', value: 'yes' })).status;
+    for (const w of ['Kindness', 'Simcha', 'Courage', 'Focus', 'Growth']) expect(await vote(yossi, w)).toBe(200);
+    expect(await vote(yossi, 'Trust')).toBe(400);
+    const save = (...v: string[]) => lead('POST', '/workshop/values/save', { values: v.map((text) => ({ text, meaning: `${text} here` })) });
+    expect((await save('Warmth', 'Simcha')).status).toBe(400);
+    expect((await save('1', '2', '3', '4', '5', '6', '7', '8')).status).toBe(400);
+    expect((await save('Simcha', 'Warmth', 'Courage')).status).toBe(200);
+    const values = (await snap()).values;
+    expect(values).toHaveLength(3);
+    expect(values.find((v: any) => v.text === 'Warmth')).toMatchObject({ id: warm.id, order: '2', meaning: 'Warmth here' }); // scores already given to it still count
+    for (const text of ['a', 'b', 'c', 'd']) expect((await lead('POST', '/rows/Values', { text })).status).toBe(200);
+    expect((await lead('POST', '/rows/Values', { text: 'e' })).status).toBe(400);
+  });
+  it('is played for points, which count once the answers are shown', async () => {
+    const { lead, chaya, yossi, snap } = await open(false);
+    await lead('PUT', '/workshop/state', { status: 'running', step: 'list' });
+    await lead('POST', '/workshop/starter', { items: ['Hebrew School', 'Welcome packet', 'Purim party'] });
+    await lead('POST', '/workshop/cards', { list: 'thing', text: 'Buy cups' });
+    const card = async (t: string) => (await snap()).workshop.cards.find((c: any) => c.text === t && c.list !== 'role');
+    expect((await snap()).workshop.cards.filter((c: any) => c.list === 'role').map((c: any) => c.text)).toEqual(['Chanukah and Purim', 'School director', 'Newcomers']);
+    expect(await card('Hebrew School')).toMatchObject({ type: '', role: 'School director', department: 'Hebrew School', settled: '' }); // still to be played
+    const cups = await card('Buy cups'), school = await card('Hebrew School'), purim = await card('Purim party');
+    const say = (who: any, card_id: string, question: string, value: string) => who('POST', '/workshop/answers', { card_id, question, value });
+    await say(yossi, cups.id, 'what', 'Task'); await say(chaya, cups.id, 'what', 'Routine');
+    const points = async () => Object.fromEntries((await snap()).workshop.points.map((p: any) => [p.person_id, p.points]));
+    expect(await points()).toEqual({ [yossi.id]: 0, [chaya.id]: 0 });
+    await lead('PATCH', `/workshop/cards/${cups.id}`, { what: 'Task', card_id: purim.id });
+    expect(await card('Buy cups')).toMatchObject({ list: 'job', type: 'Task', card_id: purim.id });
+    expect(await points()).toEqual({ [yossi.id]: 1, [chaya.id]: 0 });
+    await say(chaya, school.id, 'role', 'School director');
+    await lead('PATCH', `/workshop/cards/${school.id}`, { role: 'School director' });
+    expect((await points())[chaya.id]).toBe(1);
+    // Dates and sample lines have a right answer of their own; it counts from when it is shown.
+    await lead('PUT', '/workshop/state', { step: 'dates' });
+    await say(chaya, purim.id, 'quarter', '3');
+    expect((await points())[chaya.id]).toBe(1);
+    await lead('PUT', '/workshop/state', { reveal: true });
+    expect((await points())[chaya.id]).toBe(2);
+    await lead('PUT', '/workshop/state', { step: 'levels' });
+    await say(yossi, 'warm:levels:0', 'warm', 'Lead');
+    await lead('PUT', '/workshop/state', { seconds: 30 });
+    expect(Number((await snap()).workshop.state.until)).toBeGreaterThan(0);
+    await lead('PUT', '/workshop/state', { reveal: true });
+    expect((await snap()).workshop.state.until).toBe('');
+    expect((await points())[yossi.id]).toBe(2);
+  });
+  it('gives a role its owner, and everything in the role follows', async () => {
+    const { lead, chaya, yossi, snap } = await open(false);
+    await lead('POST', '/workshop/starter', { items: ['Hospital visits', 'Counseling', 'Website'], known: true });
+    await lead('POST', '/workshop/cards', { list: 'role', text: 'Gabbai' });
+    expect((await yossi('PUT', '/workshop/roles', { role: 'Gabbai', owner_id: yossi.id })).status).toBe(403);
+    await yossi('POST', '/workshop/answers', { card_id: 'role:Gabbai', question: 'take', value: 'yes' });
+    expect((await snap()).workshop.answers).toEqual([expect.objectContaining({ person_id: yossi.id, question: 'take', value: 'yes' })]); // everyone sees who wants it
+    await lead('PUT', '/workshop/roles', { role: 'Visits and counseling', owner_id: chaya.id, position: 'Rebbetzin' });
+    await lead('PUT', '/workshop/roles', { role: 'Gabbai', owner_id: yossi.id, department: 'Shul' });
+    expect((await lead('POST', '/workshop/apply')).body).toMatchObject({ items: 2, roles: 2, departments: 2, positions: 1, waiting: 1 });
+    const s = await snap();
+    expect(s.items.find((i: any) => i.name === 'Hospital visits')).toMatchObject({ owner_id: chaya.id, type: 'System', rhythm: 'As needed' });
+    expect(s.departments.find((d: any) => d.name === 'Rabbi Services').color).toBe('#3F3D9E');
+    expect(s.roles.find((r: any) => r.name === 'Gabbai').holder_id).toBe(yossi.id); // a role with nothing in it yet
   });
 });

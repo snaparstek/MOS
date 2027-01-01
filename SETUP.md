@@ -42,7 +42,8 @@ The app signs in to Google as a "service account": an identity that belongs to t
 1. Open the site once. MOS makes a one-time setup link and puts it in the main Sheet, on the **Mosed** tab, beside `setup_link`.
 2. Open that link, or send it to whoever will lead the workshop. Only people who can open the Sheet can see it.
 3. Enter the Mosed's name, your own name and a PIN.
-4. The workshop opens. The name, logo, color, values, people, departments and items are filled in there, together with the team. **Start from a typical Chabad House** on the list step brings in a starter list.
+4. The workshop opens, in two phases that can be on different days. **Vision**: the name and look, vision, mission, values and the three plans. **Structure**: everyone gets the app, learns how it works, and plays it on the Mosed's own work, which fills in the items, roles, positions and departments. **Bring in from a typical Chabad House** helps with the lists.
+5. Lead it from a computer on a big screen, with **My notes** open on your phone. The notes say what to say and what to watch for, and they move the big screen. Nobody else sees them.
 
 Whoever opens the setup link becomes the **super director**, who leads the workshop and can edit it. The link works once and then disappears from the Sheet. After that, add each person under **People and roles** and send them the sign-in link the app gives you.
 

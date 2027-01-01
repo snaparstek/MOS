@@ -20,7 +20,7 @@ No data and no secrets are kept in this repository.
 | Quarterly meeting, annual summit, three plans, dream board | Built |
 | Community advancement: the community database, touches, levels, charts | Built |
 | Visual structures, alignment, hiring, Systems library | Built |
-| Workshop, which sets the Mosed up, with an editor for the super director | Built |
+| Workshop in two phases, Vision and Structure, with the leader's notes, the values list, seven games and an editor | Built |
 | Connections: CRM, campaign system, outside task list, Google Calendar sync | Later |
 
 ## Layout
@@ -37,9 +37,10 @@ server/     the API, free of any hosting framework
   seed.ts       writes the starter set (starter.ts) into an empty Mosed
   work.ts       tasks, routines, meetings, issues, dreams, ratings, the annual lock
   community.ts  community advancement; directors only, apart from names and touches
-  workshop.ts   the workshop; workshop-steps.ts holds the steps MOS comes with
+  workshop.ts   the workshop; workshop-steps.ts holds the steps, prompts and leader's notes MOS comes with, values-list.ts the values to choose from
+  starter.ts    what a typical Chabad House does, by department and role
 functions/  the Cloudflare Pages wrapper around the API
-src/        the React front-end
+src/        the React front-end; src/pages/workshop holds the two phases
 tests/      server tests
 scripts/    local development server and Sheet initialiser
 ```

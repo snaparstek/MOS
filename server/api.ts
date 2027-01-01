@@ -12,6 +12,7 @@ import { goalEligible } from './rules';
 import { liveItems, work, workSnapshot, type Ctx } from './work';
 import { community } from './community';
 import { workshop, workshopSnapshot } from './workshop';
+import { MOST_VALUES } from './values-list';
 
 export interface Env {
   MAIN_SHEET_ID: string;
@@ -42,7 +43,7 @@ const DIRECTOR_TABS: Partial<Record<TabName, string[]>> = {
   Roles: ['name', 'department_id', 'reports_to', 'holder_id', 'temporary', 'position_id'],
   Items: ['name', 'type', 'rhythm', 'department_id', 'role_id', 'active', 'live_quarter', 'key_date', 'mission_doc'],
   Goals: ['item_id', 'year', 'quarter', 'target', 'counts', 'kind', 'priority', 'result'],
-  Values: ['text', 'order'],
+  Values: ['text', 'order', 'meaning'],
   Plans: ['horizon', 'text', 'year_added'],
   Systems: ['title', 'steps', 'attached_kind', 'attached_id'],
 };
@@ -104,11 +105,12 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
 
   const cookies = auth.readCookies(req);
   /** A brand-new Sheet has no tabs yet, and an older one may lack a new tab or use an old name: put that right, then carry on. */
-  const maxAge = method === 'GET' && !url.searchParams.has('fresh') ? 4000 : 0;
+  // A quick look, and an answer in the workshop, can go by what was read a moment ago. Everything else reads the Sheet anew.
+  const maxAge = (method === 'GET' && !url.searchParams.has('fresh')) || path === '/workshop/answers' ? 4000 : 0;
   const readTabs = async (...tabs: TabName[]) => {
     const read = async () => { await store.preload?.(tabs, maxAge); const out: Row[][] = []; for (const t of tabs) out.push(await store.list(t)); return out; };
     try { return await read(); } catch (e) {
-      if (!store.init) throw e;
+      if (!store.init || /^Error: Google Sheets (429|5\d\d)/.test(String(e))) throw e; // busy, not missing
       await store.init();
       return read();
     }
@@ -230,7 +232,7 @@ async function route(req: Request, env: Env, store: Store, now: Date): Promise<R
       items: items.map(owned), next_items: next.map(owned),
       goals: await store.list('Goals'),
       ...(await workSnapshot({ store, me, director, today }, root)),
-      workshop: await workshopSnapshot(store, me, director, (key) => keyDateIn(current.year, key), quartersOf(current.year, overrides)),
+      workshop: await workshopSnapshot(store, me, director, superDirector, (key) => keyDateIn(current.year, key), quartersOf(current.year, overrides)),
     });
   }
 
@@ -429,6 +431,7 @@ async function validate(store: Store, tab: TabName, row: Row, selfId?: string) {
   }
   if (tab === 'Systems' && !row.title) throw bad('A system needs a title.');
   if (tab === 'Values' && !row.text) throw bad('Write the value.');
+  if (tab === 'Values' && (await store.list('Values')).filter((v) => v.id !== row.id).length >= MOST_VALUES) throw bad('Seven is the most. Take one away first.');
   if (tab === 'Plans' && (!row.text || !['10', '3', '1'].includes(row.horizon))) throw bad('Write what goes in the plan.');
   if (tab === 'Items') {
     if (!row.name) throw bad('An item needs a name.');

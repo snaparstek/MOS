@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TYPICAL } from '../server/starter';
 import { handle, type Env } from '../server/api';
 import { SheetsStore } from '../server/sheets';
 import { COMMUNITY, MAIN, TABS, type TabName } from '../server/schema';
@@ -84,9 +85,9 @@ describe('the Google Sheet', () => {
     const snap = await call('GET', '/snapshot', undefined, cookie);
     expect(snap.status).toBe(200);
     const body = (await snap.json()) as any;
-    expect(body.roles).toHaveLength(16);
-    expect(body.items.map((i: any) => i.name)).toEqual(expect.arrayContaining(['JLI', 'Moshiach Education and Awareness', 'CKids', 'CTeen']));
-    expect(new Set(body.items.map((i: any) => i.id)).size).toBe(24);
+    expect(body.roles).toHaveLength(TYPICAL.flatMap((d) => d[2]).length);
+    expect(body.items.map((i: any) => i.name)).toEqual(expect.arrayContaining(['JLI courses', 'Moshiach Education and Awareness', 'CKids', 'CTeen']));
+    expect(new Set(body.items.map((i: any) => i.id)).size).toBe(TYPICAL.flatMap((d) => d[2].flatMap((r) => r[1])).length);
     expect(body).toMatchObject({ positions: [], definitions: {} });
     expect(main.get('Roles')![0]).toContain('position_id');
     expect([...main.keys()]).toEqual(expect.arrayContaining(['Positions', 'Definitions', 'Systems']));
@@ -107,5 +108,27 @@ describe('the Google Sheet', () => {
     expect(main.has('Procedures')).toBe(false);
     expect(main.get('Systems')).toHaveLength(2);
     expect([...main.keys()]).toEqual(expect.arrayContaining(['Definitions', 'Positions']));
+  });
+  it('takes a room full of answers with few requests, and waits when Google asks it to', async () => {
+    const main = new Map<string, unknown[][]>(names(MAIN).map((k) => [k, [TABS[k].columns]]));
+    const { call } = await openWith(main);
+    const link = main.get('Mosed')!.find((r) => r[0] === 'setup_link')?.[1] as string | undefined;
+    const done = await call('POST', '/bootstrap', { token: link || 'x', mosedName: 'X', name: 'Mendel', pin: '4821', starterSet: false });
+    expect(done.status).toBe(200);
+    const cookie = done.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    await call('GET', '/snapshot?fresh=1', undefined, cookie);
+    const asked = vi.mocked(fetch), before = asked.mock.calls.length;
+    const words = ['Warmth', 'Simcha', 'Trust', 'Unity', 'Focus'];
+    for (let i = 0; i < 5; i++) expect((await call('POST', '/workshop/answers', { answers: words.slice(0, i + 1).map((w) => ({ card_id: `v:${w}`, question: 'pick', value: 'yes' })) }, cookie)).status).toBe(200);
+    const seen = (await (await call('GET', '/snapshot', undefined, cookie)).json()) as any;
+    expect(seen.workshop.answers).toHaveLength(5); // there at once, and each only once
+    expect(asked.mock.calls.length - before).toBe(5); // five writes, and nothing read again
+    expect(asked.mock.calls.some(([u]) => decodeURIComponent(String(u)).includes('WorkshopAnswers!A:E:append') || decodeURIComponent(String(u)).includes('WorkshopAnswers!A:E'))).toBe(true); // after the last row, never in between
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    asked.mockImplementationOnce(async () => new Response('slow down', { status: 429 }));
+    const again = call('GET', '/snapshot?fresh=1', undefined, cookie);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await again).status).toBe(200);
+    vi.useRealTimers();
   });
 });

@@ -1,7 +1,7 @@
 export type Row = Record<string, string>;
 
 export interface Quarter { year: number; quarter: number; start: string; end: string }
-export interface WorkshopStep { id: string; kind: string; title: string; text: string; minutes: number; examples: string; directorsOnly?: boolean; order: number; on: boolean; own: boolean; changed: boolean }
+export interface WorkshopStep { id: string; kind: string; phase: 1 | 2; title: string; text: string; minutes: number; prompts: string; examples: string; checks: string; notes: string; order: number; on: boolean; own: boolean; changed: boolean }
 
 export interface Snapshot {
   me: Row; director: boolean; super_director: boolean; mosed: Record<string, string>; today: string; now: number;
@@ -11,7 +11,7 @@ export interface Snapshot {
   definitions: Record<string, string>; // only the terms this Mosed has reworded
   tasks: Row[]; subtasks: Row[]; templates: Row[]; recurrences: Row[]; meetings: Row[]; checkins: Row[]; meeting_ratings: Row[];
   issues: Row[]; debriefs: Row[]; dreams: Row[]; systems: Row[]; ratings: Row[]; candidates: Row[]; candidate_ratings: Row[];
-  workshop: { steps: WorkshopStep[]; state: Record<string, string>; cards: Row[]; answers: Row[] };
+  workshop: { steps: WorkshopStep[]; state: Record<string, string>; cards: Row[]; answers: Row[]; points: Array<{ person_id: string; points: number }> };
 }
 export interface Status { needsSetup: boolean; signedIn: boolean; rememberedName: string | null; mosed: { name: string; logo: string; color: string } }
 

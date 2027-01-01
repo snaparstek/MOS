@@ -80,7 +80,7 @@ describe('setup and sign-in', () => {
     expect(snap.director).toBe(true);
     expect(snap.mosed.name).toBe('Chabad of the Beaches');
     expect(snap.calendar).toMatchObject({ year: 5787, quarter: 2 });
-    expect(snap.departments).toHaveLength(5);
+    expect(snap.departments.map((d: any) => d.name)).toEqual(['Shul', 'Holidays', 'Adult Education', 'Youth', 'Hebrew School', 'Camp', 'Women', 'Rabbi Services', 'Community', 'Fundraising', 'Marketing', 'Office', 'Logistics', 'Building']);
     const purim = snap.items.find((i: any) => i.name === 'Purim party');
     expect(purim).toMatchObject({ live_quarter: '3', key_date_civil: '2027-03-23', owner_id: snap.me.id });
     expect(snap.people[0].pin_hash).toBeUndefined(); // secrets never leave the server
@@ -180,16 +180,16 @@ describe('dashboard rules', () => {
   it('gives an item the owner and department of its role', async () => {
     const { director } = await setUp();
     let snap = (await director('GET', '/snapshot')).body;
-    const role = snap.roles.find((r: any) => r.name === 'Youth events');
+    const role = snap.roles.find((r: any) => r.name === 'CTeen director');
     const rivky = (await director('POST', '/people', { name: 'Rivky' })).body.person;
-    const made = await director('POST', '/rows/Items', { name: 'Teen Shabbaton', type: 'Project', rhythm: 'Annual', role_id: role.id, key_date: 'H:20 Shevat' });
+    const made = await director('POST', '/rows/Items', { name: 'Teen trip', type: 'Project', rhythm: 'Annual', role_id: role.id, key_date: 'H:20 Shevat' });
     expect(made.status).toBe(200);
     expect(made.body.row).toMatchObject({ department_id: role.department_id, live_quarter: '3', active: 'yes', year: '5787' });
     // Handing the role to Rivky hands her every item the role carries.
     await director('PATCH', `/rows/Roles/${role.id}`, { holder_id: rivky.id });
     snap = (await director('GET', '/snapshot')).body;
     const hers = snap.items.filter((i: any) => i.owner_id === rivky.id).map((i: any) => i.name).sort();
-    expect(hers).toEqual(['Lag BaOmer parade', 'Purim party', 'Teen Shabbaton']);
+    expect(hers).toEqual(['CTeen', 'CTeen Shabbaton', 'Teen trip']);
   });
   it('moves a whole role or splits it when one item changes owner', async () => {
     const { director } = await setUp();
@@ -200,12 +200,12 @@ describe('dashboard rules', () => {
     snap = (await director('GET', '/snapshot')).body;
     const owner = (name: string) => snap.items.find((i: any) => i.name === name).owner_id;
     expect(owner('Purim party')).toBe(rivky.id);
-    expect(owner('Lag BaOmer parade')).toBe(snap.me.id); // stayed with the old role
+    expect(owner('Public menorah lighting')).toBe(snap.me.id); // stayed with the old role
     expect(snap.roles.some((r: any) => r.name === 'Purim lead' && r.holder_id === rivky.id)).toBe(true);
-    const lag = snap.items.find((i: any) => i.name === 'Lag BaOmer parade');
-    await director('POST', `/items/${lag.id}/owner`, { person_id: rivky.id, mode: 'role' });
+    const menorah = snap.items.find((i: any) => i.name === 'Public menorah lighting');
+    await director('POST', `/items/${menorah.id}/owner`, { person_id: rivky.id, mode: 'role' });
     snap = (await director('GET', '/snapshot')).body;
-    expect(snap.items.find((i: any) => i.name === 'Lag BaOmer parade').owner_id).toBe(rivky.id);
+    expect(snap.items.find((i: any) => i.name === 'Public menorah lighting').owner_id).toBe(rivky.id);
   });
   it('validates items, goals and the chart', async () => {
     const { director } = await setUp();

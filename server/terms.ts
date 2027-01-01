@@ -31,7 +31,7 @@ export const TERMS: Record<string, Term> = {
   summit: t('Annual summit', 'summit', 'To decide what we are doing this year, and when.', 'The Purim party is on for 14 Adar. The Teen Shabbaton comes off this year.'),
   quarterly: t('Quarterly meeting', 'quarterly', 'To pivot where we need to, and set the goals for the quarter.', 'Hebrew School sign-ups were slow, so it moves to Sundays. The goal: 45 students.'),
   weekly: t('Weekly meeting', 'weekly', 'To see where everything stands, and move it forward.', 'The Purim party is off track, so Rivky will call ten families by Thursday.'),
-  tracking: t('Tracking', 'track', 'The step where every project with a goal is marked on track or off track by its owner.', 'Yossi marks Hebrew School on track.'),
+  tracking: t('Tracking', 'track', 'The step where every project with a goal is marked on track or off track by its owner.', 'Yossi marks the Hebrew School enrollment on track.'),
   pivot: t('Pivot', 'pivot', 'A change of course for the quarter ahead: what we push, what we change and what we stop.', 'Hebrew School moves from Wednesdays to Sundays.'),
   issue: t('Issue', 'issue', 'Anything that needs to be talked through. Anyone can add one at any time. The team ranks them and solves them from the top.', 'Friday night dinner is running out of room.'),
   debrief: t('Debrief', 'debrief', 'A short look back once a project is over: what worked, what to change, and what goes into next year’s template.', 'Chanukah lighting: the music worked. Next year, start half an hour earlier.'),

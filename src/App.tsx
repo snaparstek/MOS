@@ -15,9 +15,10 @@ import { Systems } from './pages/Systems';
 import { Issues, Tasks } from './pages/Tasks';
 import { Vision } from './pages/Vision';
 import { Workshop } from './pages/Workshop';
+import { withMine } from './overlay';
 import { Year } from './pages/Year';
 
-interface Ctx { snap: Snapshot; reload: () => Promise<void> }
+interface Ctx { snap: Snapshot; reload: () => Promise<void>; redraw: () => void }
 const SnapCtx = createContext<Ctx | null>(null);
 export const useSnap = () => useContext(SnapCtx)!;
 
@@ -198,18 +199,19 @@ export function App() {
   const reload = useCallback(async () => {
     try {
       const s = await api<Status>('GET', '/status');
-      if (s.signedIn) setSnap(await api<Snapshot>('GET', '/snapshot?fresh=1'));
+      if (s.signedIn) setSnap(withMine(await api<Snapshot>('GET', '/snapshot?fresh=1')));
       setStatus(s);
       if (!s.signedIn) setSnap(null);
       setError('');
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }, []);
+  const redraw = useCallback(() => setSnap((s) => s && withMine(s)), []);
   useEffect(() => { reload(); }, [reload]);
   // In a meeting or the workshop every screen follows along. Elsewhere it catches up when you come back to it.
-  const together = /^\/(meeting\/|workshop$)/.test(hash) && !!snap;
+  const together = /^\/(meeting\/|workshop(\/notes|\/play)?$)/.test(hash) && !!snap;
   useEffect(() => {
     if (!snap) return;
-    const look = async () => { if (document.hidden) return; try { setSnap(await api<Snapshot>('GET', '/snapshot')); } catch (e) { if ((e as { status?: number }).status === 401) reload(); } };
+    const look = async () => { if (document.hidden) return; try { setSnap(withMine(await api<Snapshot>('GET', '/snapshot'))); } catch (e) { if ((e as { status?: number }).status === 401) reload(); } };
     const t = together ? setInterval(look, 5000) : undefined;
     document.addEventListener('visibilitychange', look);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', look); };
@@ -229,7 +231,7 @@ export function App() {
   if (!snap) return <SignIn status={status} onDone={reload} />;
 
   return (
-    <SnapCtx.Provider value={{ snap, reload }}>
+    <SnapCtx.Provider value={{ snap, reload, redraw }}>
       <Shell hash={hash}>
         {PAGE[page] ? PAGE[page](arg, snap) : <Board />}
       </Shell>

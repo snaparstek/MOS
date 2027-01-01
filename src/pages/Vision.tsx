@@ -9,8 +9,8 @@ export const PLAN_INFO: Record<string, [string, string]> = {
   '1': ['1-year plan', 'The calendar for the year, locked in at the annual summit.'],
 };
 
-/** One piece of the Mosed's identity. Directors write it in place. */
-function Field({ k, label, hint, rows = 3 }: { k: string; label: string; hint: string; rows?: number }) {
+/** One piece of the Mosed's identity. Directors write it in place. `starters` are ways to open the sentence. */
+export function Field({ k, label, hint, rows = 3, starters = [] }: { k: string; label: string; hint: string; rows?: number; starters?: string[] }) {
   const { snap, reload } = useSnap();
   const [text, setText] = useState(snap.mosed[k] || ''), [edit, setEdit] = useState(false);
   const { busy, error, run } = useAction();
@@ -19,7 +19,7 @@ function Field({ k, label, hint, rows = 3 }: { k: string; label: string; hint: s
   return (
     <section className="card col" style={{ gap: 8 }}>
       <div className="row"><h2>{label}</h2>{snap.director && !edit && <button className="btn quiet right" onClick={() => setEdit(true)}>{snap.mosed[k] ? 'Edit' : 'Write it'}</button>}</div>
-      {edit ? <><div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}><textarea className="input" style={{ padding: 10 }} rows={rows} aria-label={label} placeholder={hint} value={text} onChange={(e) => setText(e.target.value)} autoFocus /><Mic onText={(t) => setText((x) => `${x} ${t}`.trim())} /></div><Err>{error}</Err><div className="row"><button className="btn primary" disabled={busy} onClick={save}>Save</button><button className="btn quiet" onClick={() => setEdit(false)}>Cancel</button></div></>
+      {edit ? <><div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}><textarea className="input" style={{ padding: 10 }} rows={rows} aria-label={label} placeholder={hint} value={text} onChange={(e) => setText(e.target.value)} autoFocus /><Mic onText={(t) => setText((x) => `${x} ${t}`.trim())} /></div>{!text.trim() && starters.length > 0 && <div className="row" style={{ gap: 6 }}><span className="small muted">Start with</span>{starters.map((x) => <button type="button" className="pill" key={x} onClick={() => setText(x)}>{x.trim()}…</button>)}</div>}<Err>{error}</Err><div className="row"><button className="btn primary" disabled={busy} onClick={save}>Save</button><button className="btn quiet" onClick={() => setEdit(false)}>Cancel</button></div></>
         : <p className={snap.mosed[k] ? 'said' : 'muted'} style={{ margin: 0 }}>{snap.mosed[k] || hint}</p>}
     </section>
   );
@@ -35,8 +35,8 @@ export function Values() {
   return (
     <section className="card col" style={{ gap: 10 }}>
       <h2>Values</h2>
-      {values.length ? <div className="row" style={{ gap: 8 }}>{values.map((v) => <span className="value" key={v.id}>{v.text}{snap.director && <button className="x" aria-label={`Remove ${v.text}`} disabled={busy} onClick={() => act(() => api('DELETE', `/rows/Values/${v.id}`))}>×</button>}</span>)}</div> : <span className="muted">How we act along the way, and what we look for when we hire.</span>}
-      {snap.director && <form className="row" style={{ flexWrap: 'nowrap' }} onSubmit={add}><input className="input grow" placeholder="Add a value" aria-label="Add a value" value={text} onChange={(e) => setText(e.target.value)} required /><button className="btn" disabled={busy}>Add</button></form>}
+      {values.some((v) => v.meaning) ? <ul className="plan">{values.map((v) => <li key={v.id}><span className="grow"><strong>{v.text}</strong>{v.meaning && <><br /><span className="small muted">{v.meaning}</span></>}</span>{snap.director && <button className="x" aria-label={`Remove ${v.text}`} disabled={busy} onClick={() => act(() => api('DELETE', `/rows/Values/${v.id}`))}>×</button>}</li>)}</ul> : values.length ? <div className="row" style={{ gap: 8 }}>{values.map((v) => <span className="value" key={v.id}>{v.text}{snap.director && <button className="x" aria-label={`Remove ${v.text}`} disabled={busy} onClick={() => act(() => api('DELETE', `/rows/Values/${v.id}`))}>×</button>}</span>)}</div> : <span className="muted">How we act along the way, and what we look for when we hire.</span>}
+      {snap.director && values.length < 7 && <form className="row" style={{ flexWrap: 'nowrap' }} onSubmit={add}><input className="input grow" placeholder="Add a value" aria-label="Add a value" value={text} onChange={(e) => setText(e.target.value)} required /><button className="btn" disabled={busy}>Add</button></form>}
       <Err>{error}</Err>
     </section>
   );

@@ -19,7 +19,8 @@ export const TABS = {
   Mosed: t('value'),
   // id = the term's key in terms.ts, or "<key>.example" for its example. Holds only what this Mosed has reworded.
   Definitions: t('text'),
-  Values: t('text order'),
+  // text is how the Mosed says it; meaning is what it looks like in practice.
+  Values: t('text order meaning'),
   Plans: t('horizon text year_added'),
   Departments: t('name owner_id color'),
   People: t('name kind email director active pin_hash pin_fails locked_until invite_hash invite_expires super'),
@@ -47,8 +48,8 @@ export const TABS = {
   CandidateRatings: t('candidate_id item_id zone competence passion'),
   // The workshop: its state (id = name of the setting), its steps where they differ from the ones MOS comes with, what the team put on its list, and what each person answered.
   Workshop: t('value'),
-  WorkshopSteps: t('kind title text minutes order on examples'),
-  WorkshopCards: t('list text by date type rhythm owner_id role department position level item_id card_id created'),
+  WorkshopSteps: t('kind title text minutes order on examples prompts checks notes phase'),
+  WorkshopCards: t('list text by date type rhythm owner_id role department position level item_id card_id created note settled'),
   WorkshopAnswers: t('card_id person_id question value'),
   // id = "<year>:<key>", e.g. "5787:q1_start". Dates are civil ISO dates.
   Calendar: t('year key date'),
